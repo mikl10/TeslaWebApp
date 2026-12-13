@@ -346,8 +346,8 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     fetching = true; zoneMsg();
     const L = lat.toFixed(5), G = lng.toFixed(5);
     try {
-      let cc = null;
-      try {
+      let cc = nomCountry;
+      if (!cc) try {
         const els = await overpass(`[out:json][timeout:25];is_in(${L},${G})->.a;area.a["admin_level"="2"]->.c;.c out tags;`);
         const area = els.find(e => e.type === 'area' && e.tags && (e.tags['ISO3166-1'] || e.tags['ISO3166-1:alpha2']));
         cc = area ? String(area.tags['ISO3166-1'] || area.tags['ISO3166-1:alpha2']).toUpperCase().slice(0, 2) : null;
@@ -463,15 +463,16 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   const MAJOR = {motorway: 1, trunk: 1, primary: 1, motorway_link: 1, trunk_link: 1, primary_link: 1};
   let roads = [], roadsAt = null, roadsBusy = false, roadsFail = 0, roadsSample = false;
   let buildings = [], roadsV = 0, buildV = 0;
-  // Chaikin smoothing: every bend gets several extra points, so curves stay round up close
+  // Chaikin smoothing limited to the last few metres before each bend: curves stay round, roads stay where they are
   const smooth = (p, it = 3) => {
     let a = p;
     for (let k = 0; k < it && a.length > 2; k++) {
       const o = [a[0]];
       for (let i = 0; i < a.length - 1; i++) {
         const P = a[i], Q = a[i + 1];
-        if (Math.hypot(Q[0] - P[0], Q[1] - P[1]) < .5) continue;
-        o.push([P[0] * .75 + Q[0] * .25, P[1] * .75 + Q[1] * .25], [P[0] * .25 + Q[0] * .75, P[1] * .25 + Q[1] * .75]);
+        const len = Math.hypot(Q[0] - P[0], Q[1] - P[1]); if (len < .5) continue;
+        const t = Math.min(.25, 7 / len);
+        o.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t], [Q[0] - (Q[0] - P[0]) * t, Q[1] - (Q[1] - P[1]) * t]);
       }
       o.push(a[a.length - 1]); a = o;
     }
@@ -483,42 +484,136 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     const l = parseFloat(t['building:levels']); if (l > 0 && l < 120) return l * 3.1 + 1.5;
     return SMALL[t.building] ? 6 : 10;
   };
-  const roadSt = t => { const el = $('#rst'); el.textContent = t; el.hidden = !t || roadsSample; };
-  const fetchRoads = async (lat, lng, v) => {
-    roadsBusy = true;
-    const major = v > 80, R = major ? 3000 : 1300;
-    const types = Object.keys(major ? MAJOR : RW).join('|');
-    const L = lat.toFixed(5), G = lng.toFixed(5), withB = !!GL && !major;
-    const q = `[out:json][timeout:25];(way["highway"~"^(${types})$"](around:${R},${L},${G});${withB ? `way["building"](around:700,${L},${G});` : ''});out geom;`;
-    try {
-      roadSt('Chargement des routes…');
-      const data = {elements: await overpass(q)};
-      if (roadsSample) return;
-      const ways = (data.elements || []).filter(e => e.type === 'way' && Array.isArray(e.geometry) && e.geometry.length > 1);
-      roads = ways.filter(e => e.tags && e.tags.highway).map(e => {
-        const t = String(e.tags.highway);
-        return {t, k: String(e.tags.ref || e.tags.name || 'w' + e.id), n: String(e.tags.name || ''), ref: String(e.tags.ref || ''), w: RW[t] || 6, m: !!MAJOR[t], p: smooth(e.geometry.map(q => toM(q.lat, q.lon)))};
-      });
-      if (withB || major) {
-        buildings = ways.filter(e => e.tags && e.tags.building && e.geometry.length > 3).slice(0, 5000)
-          .map(e => ({h: bHeight(e.tags), p: e.geometry.map(q => toM(q.lat, q.lon))}));
-        buildV++;
+  // Roads and buildings come from OpenFreeMap vector tiles (OpenMapTiles schema, zoom 14):
+  // a free CDN made for browsers, far more reliable than Overpass on a mobile network.
+  // Each tile is about 1.6 km wide; the 3 x 3 tiles around the car are kept loaded.
+  const mvt = buf => {
+    const b = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+    let p = 0;
+    const vi = () => { let r = 0, s2 = 0, c; do { c = b[p++]; r += (c & 0x7f) * 2 ** s2; s2 += 7; } while (c & 0x80); return r; };
+    const skip = w => { if (w === 0) vi(); else if (w === 1) p += 8; else if (w === 2) { const l = vi(); p += l; } else if (w === 5) p += 4; };
+    const zz = n => (n % 2 ? -(n + 1) / 2 : n / 2);
+    const out = {};
+    while (p < b.length) {
+      const k = vi(); if ((k >> 3) !== 3 || (k & 7) !== 2) { skip(k & 7); continue; }
+      const ln = vi(), end = p + ln, L = {name: '', keys: [], vals: [], fr: [], extent: 4096};
+      while (p < end) {
+        const k2 = vi(), f = k2 >> 3, w = k2 & 7;
+        if (f === 1) { const l = vi(); L.name = td.decode(b.subarray(p, p + l)); p += l; }
+        else if (f === 2) { const l = vi(); L.fr.push([p, p + l]); p += l; }
+        else if (f === 3) { const l = vi(); L.keys.push(td.decode(b.subarray(p, p + l))); p += l; }
+        else if (f === 4) {
+          const lv = vi(), ve = p + lv; let v = null;
+          while (p < ve) {
+            const k3 = vi(), f3 = k3 >> 3;
+            if (f3 === 1) { const l = vi(); v = td.decode(b.subarray(p, p + l)); p += l; }
+            else if (f3 === 2) { v = dv.getFloat32(p, true); p += 4; }
+            else if (f3 === 3) { v = dv.getFloat64(p, true); p += 8; }
+            else if (f3 === 4 || f3 === 5) v = vi();
+            else if (f3 === 6) v = zz(vi());
+            else if (f3 === 7) v = !!vi();
+            else skip(k3 & 7);
+          }
+          L.vals.push(v);
+        }
+        else if (f === 5) L.extent = vi();
+        else skip(w);
       }
-      roadsV++;
-      roadsAt = {lat, lng, R}; roadsFail = 0;
+      const feats = [];
+      for (const [s0, e0] of L.fr) {
+        p = s0; const tags = [], g = []; let type = 0;
+        while (p < e0) {
+          const k4 = vi(), f4 = k4 >> 3;
+          if (f4 === 2) { const lt = vi(), pe = p + lt; while (p < pe) tags.push(vi()); }
+          else if (f4 === 3) type = vi();
+          else if (f4 === 4) { const lg = vi(), pe = p + lg; while (p < pe) g.push(vi()); }
+          else skip(k4 & 7);
+        }
+        const props = {}; for (let i = 0; i < tags.length; i += 2) props[L.keys[tags[i]]] = L.vals[tags[i + 1]];
+        const rings = []; let x = 0, y = 0, cur = null;
+        for (let i = 0; i < g.length;) {
+          const c = g[i++], id = c & 7, n = c >> 3;
+          if (id === 1 || id === 2) for (let j = 0; j < n; j++) { x += zz(g[i++]); y += zz(g[i++]); if (id === 1) { cur = []; rings.push(cur); } cur.push([x, y]); }
+          else if (id === 7 && cur && cur.length) cur.push(cur[0].slice());
+        }
+        feats.push({type, props, rings});
+      }
+      out[L.name] = {extent: L.extent, feats};
+      p = end;
+    }
+    return out;
+  };
+  const TZ = 14, NT = 2 ** TZ;
+  const tileOf = (lat, lng) => { const r2 = rad(lat); return [Math.floor((lng + 180) / 360 * NT), Math.floor((1 - Math.log(Math.tan(r2) + 1 / Math.cos(r2)) / Math.PI) / 2 * NT)]; };
+  const CLS = {motorway: [14, 'motorway', 1], trunk: [12, 'trunk', 1], primary: [10, 'primary', 1], secondary: [9, 'secondary', 0], tertiary: [8, 'tertiary', 0], minor: [6, 'residential', 0]};
+  let tileTpl = null, named = [], tiles = new Map(), roadsTile = null;
+  const tileData = async (tx, ty) => {
+    const key = tx + '/' + ty; if (tiles.has(key)) return tiles.get(key);
+    if (!tileTpl) { const j = await (await fetch('https://tiles.openfreemap.org/planet')).json(); tileTpl = j.tiles[0]; }
+    const r = await fetch(tileTpl.replace('{z}', TZ).replace('{x}', tx).replace('{y}', ty));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const L = mvt(await r.arrayBuffer());
+    const ll = (px, py, E) => { const yy = ty + py / E, lon = (tx + px / E) / NT * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * yy / NT))) * 180 / Math.PI; return toM(lat, lon); };
+    const d = {roads: [], names: [], blds: []};
+    const tr = L.transportation;
+    if (tr) for (const f of tr.feats) {
+      const c = CLS[f.props.class]; if (!c || f.type !== 2 || f.props.brunnel === 'tunnel') continue;
+      const ramp = +f.props.ramp === 1, t = ramp ? 'motorway_link' : c[1];
+      for (const ring of f.rings) if (ring.length > 1) d.roads.push({t, w: ramp ? 6.5 : c[0], m: !!c[2], p: smooth(ring.map(q => ll(q[0], q[1], tr.extent)), 2)});
+    }
+    const tn = L.transportation_name;
+    if (tn) for (const f of tn.feats) {
+      const c = CLS[f.props.class]; if (!c || f.type !== 2) continue;
+      const n = String(f.props['name:fr'] || f.props.name || ''), ref = String(f.props.ref || '');
+      if (!n && !ref) continue;
+      for (const ring of f.rings) if (ring.length > 1) d.names.push({k: ref || n, n, ref, w: c[0], p: ring.map(q => ll(q[0], q[1], tn.extent))});
+    }
+    const bl = L.building;
+    if (bl) for (const f of bl.feats) {
+      if (f.type !== 3 || f.props.hide_3d) continue;
+      const h = Math.max(3, Math.min(400, Number(f.props.render_height) || 8));
+      const area = r3 => { let A = 0; for (let i = 0; i < r3.length - 1; i++) A += r3[i][0] * r3[i + 1][1] - r3[i + 1][0] * r3[i][1]; return A; };
+      const s0 = f.rings.length ? Math.sign(area(f.rings[0])) : 0;
+      for (const ring of f.rings) if (ring.length > 3 && Math.sign(area(ring)) === s0) d.blds.push({h, p: ring.map(q => ll(q[0], q[1], bl.extent))});
+    }
+    tiles.set(key, d);
+    if (tiles.size > 40) tiles.delete(tiles.keys().next().value);
+    return d;
+  };
+  const roadSt = t => { const el = $('#rst'); el.textContent = t; el.hidden = !t || roadsSample; };
+  const fetchRoads = async (lat, lng) => {
+    roadsBusy = true;
+    const [cx0, cy0] = tileOf(lat, lng);
+    try {
+      if (!roads.length) roadSt('Chargement des routes…');
+      const list = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) list.push(tileData(cx0 + dx, cy0 + dy));
+      const got = await Promise.allSettled(list);
+      if (roadsSample) return;
+      const ok = got.filter(g2 => g2.status === 'fulfilled').map(g2 => g2.value);
+      if (!ok.length) throw new Error('tiles');
+      roads = ok.flatMap(d => d.roads); named = ok.flatMap(d => d.names);
+      const me = toM(lat, lng);
+      buildings = ok.flatMap(d => d.blds)
+        .map(b2 => ({b2, d: Math.hypot(b2.p[0][0] - me[0], b2.p[0][1] - me[1])})).filter(o => o.d < 1600)
+        .sort((x, y) => x.d - y.d).slice(0, 6000).map(o => o.b2);
+      roadsV++; buildV++;
+      roadsTile = cx0 + '/' + cy0; roadsFail = 0;
       roadSt('');
-    } catch (e) { roadsFail = Date.now() + 20000; roadSt('Routes indisponibles : OpenStreetMap ne répond pas, nouvel essai dans 20 s'); }
+    } catch (e) { roadsFail = Date.now() + 20000; roadSt('Routes indisponibles : le serveur de cartes ne répond pas, nouvel essai dans 20 s'); }
     finally { roadsBusy = false; }
   };
   const maybeFetchRoads = () => {
     if (!last || roadsSample || roadsBusy || Date.now() < roadsFail) return;
-    if (!roadsAt || hav([roadsAt.lat, roadsAt.lng], [last.lat, last.lng]) > roadsAt.R * .45) fetchRoads(last.lat, last.lng, last.v);
+    const [tx, ty] = tileOf(last.lat, last.lng);
+    if (roadsTile !== tx + '/' + ty) fetchRoads(last.lat, last.lng);
   };
 
   const roadAt = (ll, maxD) => {
-    if (!O || !roads.length) return null;
+    const src = named.length && !roadsSample ? named : roads;
+    if (!O || !src.length) return null;
     const q = toM(ll[0], ll[1]); let best = maxD, key = null;
-    for (const r of roads) {
+    for (const r of src) {
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         if (Math.abs(a[0] - q[0]) > 400 && Math.abs(b[0] - q[0]) > 400) continue;
@@ -541,7 +636,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       if (!r.ok) throw 0;
       const d = await r.json(), a = d.address || {};
       stCity = String(a.city || a.town || a.village || a.municipality || a.hamlet || '');
-      if (a.country_code) { const had = nomCountry; nomCountry = String(a.country_code).toUpperCase().slice(0, 2); if (!had && !country) { failUntil = 0; maybeFetch(); } }
+      if (a.country_code) { nomCountry = String(a.country_code).toUpperCase().slice(0, 2); if (!sample && nomCountry !== country) { country = null; fetchAt = null; failUntil = 0; maybeFetch(); } }
       const road = String(a.road || a.pedestrian || a.footway || a.residential || '');
       stNom = road;
     } catch (e) {} finally { nomBusy = false; }
@@ -567,7 +662,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     if (!z || !O) return [];
     const c = toM(z.lat, z.lng), out = [];
     const me = z.cut ? toM(z.cut[0], z.cut[1]) : null, lim = me ? Math.hypot(c[0] - me[0], c[1] - me[1]) + 25 : 0;
-    for (const r of roads) {
+    for (const r of (named.length && !roadsSample ? named : roads)) {
       if (!z.key || r.k !== z.key) continue;
       let cur = [];
       for (const q of r.p) {
@@ -1263,7 +1358,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   };
   const SIMN = ['Rue des Lilas', 'Rue du Moulin', 'Chemin des Vignes', 'Rue de la Gare', 'Impasse des Prés', 'Rue Pasteur', 'Allée des Peupliers'];
   const sim = () => {
-    if (simTimer) { clearInterval(simTimer); simTimer = null; sample = false; zones = []; cams = []; country = null; fetchAt = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; stop(); zoneTick(); return; }
+    if (simTimer) { clearInterval(simTimer); simTimer = null; sample = false; zones = []; cams = []; country = null; fetchAt = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; roadsTile = null; named = []; stop(); zoneTick(); return; }
     const from = last ? [last.lat, last.lng] : [45.764, 4.835];
     const path = simPath(from);
     sample = true; country = mode === 'exact' ? 'BE' : 'FR'; prevD = {}; stage = {};
@@ -1306,7 +1401,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     simTimer = setInterval(() => {
       const q = path[s++]; t += 1000;
       onFix(q[0], q[1], t, 6, q[2] / 3.6);
-      if (s >= path.length) { clearInterval(simTimer); simTimer = null; stop(); sample = false; zones = []; cams = []; country = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; zoneTick(); draw(); }
+      if (s >= path.length) { clearInterval(simTimer); simTimer = null; stop(); sample = false; zones = []; cams = []; country = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; roadsTile = null; named = []; zoneTick(); draw(); }
     }, 100);
     start(t, true);
   };
