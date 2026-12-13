@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trajets</title>
-<meta name="claude:search" content="Page web pour le navigateur d'une voiture : une seule tuile affiche le nom de la rue et, juste dessous, l'alerte radar (radar fixe, zone de danger ou radar de tronçon) avec la distance restante, en thème sombre ou clair. Les réglages, l'historique des trajets et une vue 3D facultative sont dans un panneau à part. Ressemble à un assistant d'aide à la conduite avec alertes de zones de danger.">
+<meta name="claude:search" content="Page web pour le navigateur d'une voiture : une tuile affiche le nom de la rue et l'alerte radar (radar fixe, zone de danger ou radar de tronçon) avec la distance restante ; dessous, la liste des prochains radars et la météo ici et 15 km devant, avec alertes pluie et verglas. Thème sombre ou clair. Les réglages, l'historique des trajets et une vue 3D facultative sont dans un panneau à part. Ressemble à un assistant d'aide à la conduite avec alertes de zones de danger.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -47,7 +47,26 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .radar.in span{color:#fff}
 #toast{min-height:0;padding:10px 16px;background:var(--row)}
 #toast b{font-weight:600;font-size:16px}
-#toast[hidden],.mapw[hidden],#rS[hidden],#tS[hidden]{display:none}
+#toast[hidden],.mapw[hidden],#rS[hidden],#tS[hidden],#wxSrc[hidden],.wxa[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 18px}
+.card h3{margin:0 0 8px;font:600 14px Inter,sans-serif;color:var(--mute)}
+.card .none{color:var(--mute);margin:4px 0;list-style:none}
+#nextList{list-style:none;margin:0;padding:0}
+#nextList li:not(.none){display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+#nextList li:first-child{border-top:0}
+#nextList svg{width:26px;height:26px;flex:none}
+#nextList .lb{flex:1;font-weight:600}
+#nextList .lb small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+#nextList .ds{font:700 20px "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.wxr{display:flex;align-items:center;gap:12px;padding:8px 0}
+.wxr+.wxr{border-top:1px solid var(--line)}
+.wxr svg{width:38px;height:38px;flex:none}
+.wxr .lb{flex:1}
+.wxr .lb b{display:block;font-weight:600}
+.wxr .lb span{font-size:13px;color:var(--mute)}
+.wxr .tp{font:700 26px "Inter Tight",Inter,sans-serif}
+.wxa{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--nearbg);color:var(--nearink);font-weight:600}
+.src{margin:8px 0 0;font-size:12.5px;color:var(--mute)}
 #nogps p{margin:0;max-width:440px}
 #locBtn{min-height:50px;padding:0 22px;border-radius:12px;background:var(--ink);color:var(--btnink);font:700 16px "Inter Tight",sans-serif}
 #ngH{color:var(--nearink);font-size:14px;line-height:1.45}
@@ -132,6 +151,15 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   <div id="radar" class="radar idle" role="status" aria-live="polite"><span id="rI"></span><div><b id="rT">Recherche des radars…</b><span id="rS"></span></div></div>
   <div id="toast" hidden><span id="tI"></span><div><b id="tT"></b><span id="tS"></span></div></div>
   <div id="nogps" hidden><p id="ngT">Les alertes démarreront dès que ta position sera trouvée.</p><button id="locBtn">Activer la position</button><p id="ngH" hidden></p></div>
+  </section>
+  <section class="card" id="next" aria-label="Prochains radars">
+    <h3>Prochains radars</h3>
+    <ol id="nextList"><li class="none">En attente de ta position</li></ol>
+  </section>
+  <section class="card" id="wx" aria-label="Météo">
+    <h3>Météo sur la route</h3>
+    <div id="wxBody"><p class="none">En attente de ta position</p></div>
+    <p class="src" id="wxSrc" hidden>Prévisions Open-Meteo</p>
   </section>
   <div class="mapw" id="win" hidden>
     <svg id="map" role="img" aria-label="Tracé de la route empruntée et zones de danger"></svg>
@@ -1451,7 +1479,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     }
     last = {lat, lng, t, v, h};
     setPose(lat, lng, h); maybeFetchRoads(); updateStreet();
-    maybeFetch(); zoneTick(); gpsInfo(); ui(); if (!viewing) draw();
+    maybeFetch(); zoneTick(); updateNext(); maybeWx(); gpsInfo(); ui(); if (!viewing) draw();
   };
   const gpsInfo = () => {
     if (!last) return;
@@ -1459,6 +1487,78 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     $('#gps').innerHTML = `Précision <b>${lastAcc != null ? Math.round(lastAcc) + ' m' : '–'}</b> · `
       + `${gap ? 'un point toutes les <b>' + (gap / 1000).toFixed(1).replace('.', ',') + ' s</b>' : 'premier point'} · `
       + `dernier il y a <b>${ago} s</b> · ${fixes} points · ${roads.length} routes${roadsSample ? ' d\'exemple' : ''}`;
+  };
+
+  // --- next radars on the way: what lies ahead (in your driving direction) within 20 km
+  const updateNext = () => {
+    const el = $('#nextList'), m = eff();
+    const none = t => { el.innerHTML = `<li class="none">${esc(t)}</li>`; };
+    if (!last) return none('En attente de ta position');
+    if (!$('#zon').checked) return none('Alertes radars désactivées');
+    if (m === null) return none('Recherche des radars…');
+    if (m === 'off') return none(COUNTRIES[country] ? `${COUNTRIES[country]} : alertes radars coupées` : 'Pays non pris en charge');
+    const p = [last.lat, last.lng], hd = last.h, items = [];
+    const front = q => hd === null || hd === undefined || angle(bearing(p, q), hd) < 70;
+    if (m === 'zone') {
+      for (const z of zones) { const d = hav(p, [z.lat, z.lng]) - z.r; if (d > 0 && d < 20000 && !zDone[z.id] && front([z.lat, z.lng])) items.push({ic: 'zone', t: 'Zone de danger', s: '', d}); }
+    } else {
+      for (const c of cams) { const d = hav(p, [c.lat, c.lng]); if (d > 30 && d < 20000 && !zDone[c.id] && front([c.lat, c.lng])) items.push({ic: 'exact', t: 'Radar fixe', s: c.ms ? c.ms + ' km/h' : '', d}); }
+      for (const x of secs) { const d = hav(p, [x[0], x[1]]); if (d > 30 && d < 20000 && !zDone['sec' + x[5]] && front([x[0], x[1]])) items.push({ic: 'sec', t: 'Radar de tronçon', s: (x[4] ? x[4] + ' km/h · ' : '') + km2(hav([x[0], x[1]], [x[2], x[3]])), d}); }
+    }
+    items.sort((a, b) => a.d - b.d);
+    if (!items.length) return none('Aucun radar dans les 20 prochains km');
+    el.innerHTML = items.slice(0, 4).map(o => `<li>${ICON[o.ic]}<span class="lb">${esc(o.t)}${o.s ? `<small>${esc(o.s)}</small>` : ''}</span><span class="ds">${esc(km2(o.d))}</span></li>`).join('');
+  };
+
+  // --- weather here and 15 km ahead (Open-Meteo, free, no key): rain soon, ice risk
+  const WX = c => c === 0 ? ['Ciel dégagé', 'sun'] : c <= 2 ? ['Éclaircies', 'part'] : c === 3 ? ['Couvert', 'cloud'] : c <= 48 ? ['Brouillard', 'fog']
+    : c <= 57 ? ['Bruine', 'rain'] : c <= 65 ? ['Pluie', 'rain'] : c <= 67 ? ['Pluie verglaçante', 'rain'] : c <= 77 ? ['Neige', 'snow']
+    : c <= 82 ? ['Averses', 'rain'] : c <= 86 ? ['Averses de neige', 'snow'] : ['Orage', 'storm'];
+  const WI = {
+    sun: '<svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="7" fill="#f5b400"/><g stroke="#f5b400" stroke-width="2.4" stroke-linecap="round"><path d="M19 4v4M19 30v4M4 19h4M30 19h4M8.4 8.4l2.8 2.8M26.8 26.8l2.8 2.8M8.4 29.6l2.8-2.8M26.8 11.2l2.8-2.8"/></g></svg>',
+    part: '<svg viewBox="0 0 38 38"><circle cx="14" cy="14" r="6" fill="#f5b400"/><path d="M13 30h16a6 6 0 0 0 0-12 8 8 0 0 0-15 2 5 5 0 0 0-1 10z" fill="#aab4bf"/></svg>',
+    cloud: '<svg viewBox="0 0 38 38"><path d="M10 29h18a7 7 0 0 0 0-14 9 9 0 0 0-17 2 6 6 0 0 0-1 12z" fill="#8f9aa6"/></svg>',
+    fog: '<svg viewBox="0 0 38 38"><g stroke="#8f9aa6" stroke-width="3" stroke-linecap="round"><path d="M7 14h24M5 20h28M9 26h20"/></g></svg>',
+    rain: '<svg viewBox="0 0 38 38"><path d="M10 22h18a6 6 0 0 0 0-12 8 8 0 0 0-15 2 5 5 0 0 0-3 10z" fill="#8f9aa6"/><g stroke="#3f86ff" stroke-width="2.4" stroke-linecap="round"><path d="M13 26l-2 5M20 26l-2 5M27 26l-2 5"/></g></svg>',
+    snow: '<svg viewBox="0 0 38 38"><path d="M10 22h18a6 6 0 0 0 0-12 8 8 0 0 0-15 2 5 5 0 0 0-3 10z" fill="#8f9aa6"/><g fill="#9cc3ff"><circle cx="12" cy="29" r="2"/><circle cx="20" cy="31" r="2"/><circle cx="28" cy="29" r="2"/></g></svg>',
+    storm: '<svg viewBox="0 0 38 38"><path d="M10 22h18a6 6 0 0 0 0-12 8 8 0 0 0-15 2 5 5 0 0 0-3 10z" fill="#6b7682"/><path d="M20 22l-4 7h4l-2 6 6-9h-4l2-4z" fill="#f5b400"/></svg>'
+  };
+  let wxAt = null, wxT = 0, wxBusy = false, wxAhead = false;
+  const fetchWx = async () => {
+    wxBusy = true; wxT = last.t;
+    const here = [last.lat, last.lng], ahead = last.h !== null && last.h !== undefined && last.v > 20 ? move(here, 15000, last.h) : null;
+    const pts = ahead ? [here, ahead] : [here];
+    wxAhead = !!ahead;
+    wxAt = here;
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(q => q[0].toFixed(3)).join(',') + '&longitude=' + pts.map(q => q[1].toFixed(3)).join(',')
+      + '&current=temperature_2m,weather_code,precipitation&minutely_15=precipitation&forecast_minutely_15=8&timezone=auto';
+    try {
+      const r = await fetch(url); if (!r.ok) throw 0;
+      let d = await r.json(); if (!Array.isArray(d)) d = [d];
+      const rows = d.map((x, i) => {
+        const c = x.current || {}, [lb, ic] = WX(Number(c.weather_code) || 0);
+        return {name: i ? 'À 15 km devant' : 'Ici', lb, ic, t: Math.round(Number(c.temperature_2m)), pr: Number(c.precipitation) || 0, code: Number(c.weather_code) || 0, mn: ((x.minutely_15 || {}).precipitation || []).map(Number)};
+      });
+      // rain soon: first quarter-hour with rain over the next 2 hours, here or ahead
+      let soon = null;
+      for (let k = 0; k < 8 && soon === null; k++) if (rows.some(o => (o.mn[k] || 0) >= .2)) soon = k * 15;
+      const wet = rows.some(o => o.pr > 0 || (o.code >= 51 && o.code <= 86)), cold = rows.some(o => o.t <= 3);
+      const alerts = [];
+      if (cold && (wet || rows.some(o => o.code === 66 || o.code === 67 || (o.code >= 71 && o.code <= 77)))) alerts.push('Risque de verglas sur la route');
+      if (soon === 0 && !rows.some(o => o.pr > 0)) alerts.push('Pluie dans le quart d\u2019heure');
+      else if (soon > 0) alerts.push(`Pluie prévue dans ${soon} min`);
+      $('#wxBody').innerHTML = rows.map(o => `<div class="wxr">${WI[o.ic]}<div class="lb"><b>${esc(o.name)}</b><span>${esc(o.lb)}</span></div><div class="tp">${isFinite(o.t) ? esc(o.t) + '°' : '–'}</div></div>`).join('')
+        + alerts.map(a => `<p class="wxa">${esc(a)}</p>`).join('');
+      $('#wxSrc').hidden = false;
+    } catch (e) {
+      wxT = last.t - 480000;   // try again in about 2 minutes
+      if (!$('#wxBody').querySelector('.wxr')) $('#wxBody').innerHTML = '<p class="none">Météo indisponible pour le moment</p>';
+    } finally { wxBusy = false; }
+  };
+  const maybeWx = () => {
+    if (!last || wxBusy) return;
+    const canAhead = !wxAhead && last.v > 20 && last.h !== null && last.h !== undefined && last.t - wxT > 60000;
+    if (!wxAt || canAhead || last.t - wxT > 600000 || hav(wxAt, [last.lat, last.lng]) > 5000) fetchWx();
   };
 
   // --- position: a watch that can be restarted, and plain help when it fails
