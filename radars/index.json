@@ -1,4 +1,33 @@
 {
- "countries": {},
- "updated": null
+ "countries": {
+  "AD": {
+   "count": 11,
+   "updated": "2026-12-13"
+  },
+  "BE": {
+   "count": 1643,
+   "updated": "2026-12-13"
+  },
+  "ES": {
+   "count": 2570,
+   "updated": "2026-12-13"
+  },
+  "FR": {
+   "count": 3949,
+   "updated": "2026-12-13"
+  },
+  "IT": {
+   "count": 5244,
+   "updated": "2026-12-13"
+  },
+  "LU": {
+   "count": 37,
+   "updated": "2026-12-13"
+  },
+  "PT": {
+   "count": 277,
+   "updated": "2026-12-13"
+  }
+ },
+ "updated": "2026-12-13"
 }
