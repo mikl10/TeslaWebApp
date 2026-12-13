@@ -20,30 +20,31 @@ COUNTRIES = ["FR", "BE", "LU", "ES", "IT", "PT", "AD", "MC"]
 SERVERS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 OUT = Path(__file__).resolve().parent.parent / "radars"
 
 
 def query(cc: str) -> list:
     q = (
-        "[out:json][timeout:300];"
+        "[out:json][timeout:180];"
         f'area["ISO3166-1"="{cc}"]["admin_level"="2"]->.a;'
         'node["highway"="speed_camera"](area.a);'
         "out body;"
     )
     body = urllib.parse.urlencode({"data": q}).encode()
     last_error = None
-    for attempt in range(3):
+    for attempt in range(2):
         for url in SERVERS:
             try:
                 req = urllib.request.Request(url, data=body, headers={"User-Agent": "radars-update/1.0"})
-                with urllib.request.urlopen(req, timeout=360) as res:
+                with urllib.request.urlopen(req, timeout=200) as res:
                     data = json.load(res)
                 return data.get("elements", [])
             except Exception as e:  # serveur occupé, coupure réseau...
                 last_error = e
-                print(f"  {cc} : échec sur {url} ({e}), nouvel essai…")
-                time.sleep(20 * (attempt + 1))
+                print(f"  {cc} : échec sur {url} ({e}), nouvel essai…", flush=True)
+                time.sleep(10)
     raise RuntimeError(f"{cc} : impossible de joindre Overpass ({last_error})")
 
 
@@ -63,7 +64,7 @@ def main() -> int:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     ok = 0
     for cc in COUNTRIES:
-        print(f"{cc} : téléchargement…")
+        print(f"{cc} : téléchargement…", flush=True)
         try:
             nodes = query(cc)
         except RuntimeError as e:
@@ -81,7 +82,7 @@ def main() -> int:
                "fields": ["lat", "lng", "maxspeed", "osm_id"], "cameras": cams}
         (OUT / f"{cc}.json").write_text(json.dumps(doc, separators=(",", ":")))
         index["countries"][cc] = {"count": len(cams), "updated": today}
-        print(f"  {cc} : {len(cams)} radars.")
+        print(f"  {cc} : {len(cams)} radars.", flush=True)
         ok += 1
         time.sleep(10)  # rester poli avec le serveur Overpass
     index["updated"] = today

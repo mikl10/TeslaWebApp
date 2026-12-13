@@ -23,7 +23,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #gear{width:54px;height:54px;border-radius:14px;background:var(--row);border:1px solid var(--line);flex:none;display:grid;place-items:center;color:var(--ink)}
 #gear svg{width:28px;height:28px}
 #scrim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.55)}
-#scrim[hidden],#drawer[hidden],#ngH[hidden]{display:none}
+#scrim[hidden],#drawer[hidden],#ngH[hidden],#rst[hidden]{display:none}
+#rst{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);max-width:calc(100% - 40px);padding:8px 14px;border-radius:10px;background:rgba(23,27,32,.9);border:1px solid var(--line);color:var(--mute);font-size:14px;text-align:center}
 #close{width:44px;height:44px;border-radius:10px;font-size:26px;color:var(--mute);margin-left:4px}
 .mapw{position:relative;aspect-ratio:16/10;max-height:70vh;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0b111b}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;background-color:#12161b;background-image:linear-gradient(#1a1f25 1px,transparent 1px),linear-gradient(90deg,#1a1f25 1px,transparent 1px);background-size:48px 48px}
@@ -120,6 +121,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     <canvas id="v3d" hidden aria-label="Vue 3D de la route"></canvas>
     <canvas id="gl" hidden aria-label="Vue 3D de la route"></canvas>
     <div id="nogps" hidden><p id="ngT">La vue s’affichera dès que ta position sera trouvée.</p><button id="locBtn">Activer la position</button><p id="ngH" hidden></p></div>
+    <div id="rst" hidden></div>
     <div id="mb" class="mb"><span id="mbI"></span><span id="mbT">Pays : en attente de ta position</span></div>
     <button id="cmp" hidden aria-label="Orientation de la carte"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="needle"><path d="M0,-15 L6,2 L-6,2 Z" fill="#e8251a"/><path d="M0,15 L6,2 L-6,2 Z" fill="#c9d0d8"/></g></svg><span id="cmpT">Nord</span></button>
     <button id="follow" hidden>Revenir au direct</button>
@@ -249,6 +251,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     if (eff() === 'exact') cams = simCams.map(c => Object.assign({}, c));
     else if (eff() === 'zone') zones = simCams.map(c => makeZone(c.id, [c.lat, c.lng], c.ms));
   };
+  let nomCountry = null;
   let zones = [], country = null, sample = false, fetchAt = null, fetching = false, failUntil = 0;
   let alertId = null, alertIn = false, prevD = {}, activeZone = null;
   const rng = seed => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -320,18 +323,38 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       ? keys.map(k => `${esc(COUNTRIES[k])} <b>${Number(c[k].count || 0).toLocaleString('fr-FR')}</b>`).join(' · ')
       : 'Aucun fichier radar pour l’instant. Une fois la page sur GitHub, lance une mise à jour.';
   };
-  const overpass = async q => {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}});
-    if (!res.ok) throw new Error(res.status);
-    return (await res.json()).elements || [];
+  // OpenStreetMap (Overpass): mobile networks share one IP between many users and often hit its limits,
+  // so requests go one at a time and fall back to other public servers
+  const OVP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  let ovpBest = 0, ovpQueue = Promise.resolve();
+  const ovpOnce = async q => {
+    let lastErr;
+    for (let k = 0; k < OVP.length; k++) {
+      const i = (ovpBest + k) % OVP.length, ctl = window.AbortController ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : 0;
+      try {
+        const res = await fetch(OVP[i], {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl ? ctl.signal : undefined});
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        ovpBest = i; return d.elements || [];
+      } catch (e) { lastErr = e; } finally { clearTimeout(timer); }
+    }
+    throw lastErr || new Error('Overpass');
   };
+  const overpass = q => { const run = ovpQueue.then(() => ovpOnce(q), () => ovpOnce(q)); ovpQueue = run.catch(() => {}); return run; };
   const fetchZones = async (lat, lng) => {
     fetching = true; zoneMsg();
     const L = lat.toFixed(5), G = lng.toFixed(5);
     try {
-      const els = await overpass(`[out:json][timeout:25];is_in(${L},${G})->.a;area.a["admin_level"="2"]->.c;.c out tags;`);
-      const area = els.find(e => e.type === 'area' && e.tags && (e.tags['ISO3166-1'] || e.tags['ISO3166-1:alpha2']));
-      country = area ? String(area.tags['ISO3166-1'] || area.tags['ISO3166-1:alpha2']).toUpperCase().slice(0, 2) : null;
+      let cc = null;
+      try {
+        const els = await overpass(`[out:json][timeout:25];is_in(${L},${G})->.a;area.a["admin_level"="2"]->.c;.c out tags;`);
+        const area = els.find(e => e.type === 'area' && e.tags && (e.tags['ISO3166-1'] || e.tags['ISO3166-1:alpha2']));
+        cc = area ? String(area.tags['ISO3166-1'] || area.tags['ISO3166-1:alpha2']).toUpperCase().slice(0, 2) : null;
+      } catch (e) { cc = null; }
+      cc = cc || nomCountry;
+      if (!cc) throw new Error('country');
+      country = cc;
       if (sample) return;
       const m = eff();
       let list = [];
@@ -342,7 +365,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
             .map(c => ({id: String(c[3] !== undefined ? c[3] : c[0] + ',' + c[1]), lat: c[0], lng: c[1], ms: Number(c[2]) || 0}));
           src = 'file';
         } else {
-          const nodes = (await overpass(`[out:json][timeout:25];node["highway"="speed_camera"](around:25000,${L},${G});out body;`))
+          const nodes = (await overpass(`[out:json][timeout:25];node["highway"="speed_camera"](around:25000,${L},${G});out body;`).catch(() => []))
             .filter(e => e.type === 'node' && typeof e.lat === 'number');
           list = nodes.map(e => ({id: String(e.id), lat: e.lat, lng: e.lon, ms: parseInt((e.tags || {}).maxspeed, 10) || 0}));
           src = 'live';
@@ -353,7 +376,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       prevD = {}; stage = {};
       fetchAt = [lat, lng]; failUntil = 0;
     } catch (e) {
-      failUntil = Date.now() + 60000;
+      failUntil = Date.now() + 20000;
     } finally {
       fetching = false; zoneMsg(); zoneTick(); draw();
     }
@@ -460,6 +483,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     const l = parseFloat(t['building:levels']); if (l > 0 && l < 120) return l * 3.1 + 1.5;
     return SMALL[t.building] ? 6 : 10;
   };
+  const roadSt = t => { const el = $('#rst'); el.textContent = t; el.hidden = !t || roadsSample; };
   const fetchRoads = async (lat, lng, v) => {
     roadsBusy = true;
     const major = v > 80, R = major ? 3000 : 1300;
@@ -467,9 +491,8 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     const L = lat.toFixed(5), G = lng.toFixed(5), withB = !!GL && !major;
     const q = `[out:json][timeout:25];(way["highway"~"^(${types})$"](around:${R},${L},${G});${withB ? `way["building"](around:700,${L},${G});` : ''});out geom;`;
     try {
-      const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}});
-      if (!res.ok) throw new Error(res.status);
-      const data = await res.json();
+      roadSt('Chargement des routes…');
+      const data = {elements: await overpass(q)};
       if (roadsSample) return;
       const ways = (data.elements || []).filter(e => e.type === 'way' && Array.isArray(e.geometry) && e.geometry.length > 1);
       roads = ways.filter(e => e.tags && e.tags.highway).map(e => {
@@ -483,7 +506,8 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       }
       roadsV++;
       roadsAt = {lat, lng, R}; roadsFail = 0;
-    } catch (e) { roadsFail = Date.now() + 30000; }
+      roadSt('');
+    } catch (e) { roadsFail = Date.now() + 20000; roadSt('Routes indisponibles : OpenStreetMap ne répond pas, nouvel essai dans 20 s'); }
     finally { roadsBusy = false; }
   };
   const maybeFetchRoads = () => {
@@ -517,6 +541,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       if (!r.ok) throw 0;
       const d = await r.json(), a = d.address || {};
       stCity = String(a.city || a.town || a.village || a.municipality || a.hamlet || '');
+      if (a.country_code) { const had = nomCountry; nomCountry = String(a.country_code).toUpperCase().slice(0, 2); if (!had && !country) { failUntil = 0; maybeFetch(); } }
       const road = String(a.road || a.pedestrian || a.footway || a.residential || '');
       stNom = road;
     } catch (e) {} finally { nomBusy = false; }
