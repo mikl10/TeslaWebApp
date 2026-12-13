@@ -256,6 +256,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
 
   // --- state
   let rec = null, last = null, viewing = null, simTimer = null;
+  let fixHist = [];
   let fast = 0, still = null, fixes = 0, gap = null, lastAcc = null, gpsOk = false;
 
   // --- danger zones
@@ -268,7 +269,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   let cams = [], simCams = [], stage = {};
   const eff = () => !country ? null : (BANNED[country] || !COUNTRIES[country]) ? 'off' : (mode === 'exact' && EXACT_OK[country]) ? 'exact' : 'zone';
   const applySample = () => {
-    zones = []; cams = []; secs = []; inSec = null; zDone = {}; zMin = {}; zoneRun = null;
+    zones = []; cams = []; secs = []; inSec = null; zDone = {}; zMin = {}; zoneRun = null; appr = {};
     if (eff() === 'exact') { cams = simCams.map(c => Object.assign({}, c)); secs = simSecs.slice(); }
     else if (eff() === 'zone') zones = simCams.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)).concat(simSecs.map(secZone));
   };
@@ -301,7 +302,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   };
   const km2 = m => { const r = Math.max(50, Math.round(m / 50) * 50); return r < 1000 ? r + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km'; };
   const radarUI = (state, ic, t, sub) => {
-    const el = $('#radar'); el.className = 'radar ' + state;
+    const el = $('#radar'); el.className = 'radar ' + state; el.dataset.id = state === 'idle' ? '' : String(alertId || '');
     $('#rI').innerHTML = ICON[ic] || ''; $('#rT').textContent = t; $('#rS').textContent = sub || ''; $('#rS').hidden = !sub;
   };
   // country + mode: shown a few seconds at start and at each change, then only in the settings
@@ -415,7 +416,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       }
       zones = m === 'zone' ? list.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)).concat(sl.map(secZone)) : [];
       cams = m === 'exact' ? list : [];
-      secs = m === 'exact' ? sl : []; inSec = null; zDone = {}; zMin = {};
+      secs = m === 'exact' ? sl : []; inSec = null; zDone = {}; zMin = {}; appr = {};
       prevD = {}; stage = {};
       fetchAt = [lat, lng]; failUntil = 0;
     } catch (e) {
@@ -439,6 +440,23 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     else radarUI('idle', 'ok', 'Aucun radar à proximité', '');
   };
   let secs = [], simSecs = [], inSec = null, zoneRun = null, zDone = {}, zMin = {};
+  // Approach tracking, robust to GPS noise: an alert starts only after the distance has really
+  // dropped over the last few positions; once started it stays until you clearly move away,
+  // and the distance shown can only go down.
+  let appr = {}, keyS = null, keyC = null, keyN = 0;
+  const stableKey = k => {
+    if (k === keyS) { keyC = null; return keyS; }
+    if (k === keyC) keyN++; else { keyC = k; keyN = 1; }
+    if (keyS === null || keyN >= 3) { keyS = k; keyC = null; }
+    return keyS;
+  };
+  const track = (id, d) => {
+    const a = appr[id] || (appr[id] = {min: d, h: []});
+    a.h.push(d); if (a.h.length > 4) a.h.shift();
+    a.min = Math.min(a.min, d);
+    return a;
+  };
+  const nearing = a => a.h.length >= 4 && a.h[a.h.length - 1] < a.h[0] - 15 && a.h.every((x, i) => !i || x < a.h[i - 1] + 6) && last.v > 5;
   const angle = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
   const zoneTick = () => {
     const m = eff();
@@ -449,41 +467,48 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       // distance needed to slow down: 2.5 s to react, then a gentle 1.3 m/s² down to the camera's limit, plus a margin
       const v = last.v / 3.6, lim = (ms => ms ? ms / 3.6 : v * .85);
       const slow = c => Math.min(1500, Math.max(300, 2.5 * v + Math.max(0, v * v - lim(c.ms) ** 2) / 2.6 + 150));
-      const carKey = roadKeyAt(p, 20);
+      const carKey = stableKey(roadKeyAt(p, 20));
       let best = null;
       for (const c of cams) {
         const d = hav(p, [c.lat, c.lng]);
-        const closing = prevD[c.id] !== undefined && d < prevD[c.id] - 1;
-        prevD[c.id] = d;
-        if (d > 3000) continue;
+        if (d > 3000) { delete appr[c.id]; continue; }
+        if (zDone[c.id]) { if (d > 1000) { delete zDone[c.id]; delete appr[c.id]; } else continue; }
+        const a = track(c.id, d), cur = alertId === c.id;
+        if (cur && d > a.min + 60) { zDone[c.id] = 1; continue; }
         if (c.keyV !== roadsV && roads.length) { c.key = roadKeyAt([c.lat, c.lng], 35); c.keyV = roadsV; }
         const same = !c.key || !carKey || carKey === c.key;
         const front = last.h === null || last.h === undefined || angle(bearing(p, [c.lat, c.lng]), last.h) < 60 || d < 60;
-        const D = slow(c);
-        if (same && d < D + 300 && closing && front && (!best || d < best.d)) best = {c, d, D};
+        const D = Math.max(slow(c), cur && c.D0 ? c.D0 : 0); c.D0 = D;
+        const ok = cur ? d < D + 450 && d <= a.min + 60 : same && front && d < D + 300 && nearing(a);
+        if (ok && (!best || a.min < best.d)) best = {c, d: a.min, D};
       }
       // section controls (average speed): approach, then remaining distance and your average
       if (inSec) {
         const s2 = inSec.s, rem = hav(p, [s2[2], s2[3]]);
         inSec.dist += inSec.prev ? hav(inSec.prev, p) : 0; inSec.prev = p;
-        const el2 = (last.t - inSec.t0) / 1000, avg = el2 > 5 ? inSec.dist / el2 * 3.6 : last.v;
-        if (rem < 40 || rem > inSec.minRem + 150 || el2 > 3600) { beep(1); inSec = null; }
+        const el2 = (last.t - inSec.t0) / 1000, avg = el2 > 8 ? hav(inSec.start, p) / el2 * 3.6 : last.v;
+        if (rem < 40 || rem > inSec.minRem + 150 || el2 > 3600) { beep(1); zDone['sec' + s2[5]] = 1; inSec = null; }
         else {
           inSec.minRem = Math.min(inSec.minRem, rem);
-          const over = s2[4] && avg > s2[4] + 1;
+          inSec.over = !!s2[4] && (inSec.over ? avg > s2[4] - 1 : avg > s2[4] + 1);
+          const over = inSec.over;
           alertId = 'sec' + s2[5]; alertIn = true; activeZone = null;
-          radarUI(over ? 'in' : 'near', 'sec', 'Tronçon : reste ' + km2(rem), `Ta moyenne ${Math.round(avg)} km/h` + (s2[4] ? ` · limite ${s2[4]} km/h` : ''));
+          radarUI(over ? 'in' : 'near', 'sec', 'Tronçon : reste ' + km2(inSec.minRem), `Ta moyenne ${Math.round(avg)} km/h` + (s2[4] ? ` · limite ${s2[4]} km/h` : ''));
           zoneMsg(); return;
         }
       }
       let sbest = null;
       for (const s2 of secs) {
         const F = [s2[0], s2[1]], T2 = [s2[2], s2[3]], d = hav(p, F), id = 'sec' + s2[5];
-        const closing = prevD[id] !== undefined && d < prevD[id] - 1; prevD[id] = d;
-        if (d < 60 && hav(p, T2) < hav(F, T2) + 30) { inSec = {s: s2, t0: last.t, dist: 0, prev: p, minRem: hav(p, T2)}; beep(2); break; }
+        if (d > 3000) { delete appr[id]; continue; }
+        if (d < 60 && hav(p, T2) < hav(F, T2) + 30) { inSec = {s: s2, t0: last.t, dist: 0, prev: p, start: p, minRem: hav(p, T2)}; beep(2); break; }
+        if (zDone[id]) { if (d > 1000) { delete zDone[id]; delete appr[id]; } else continue; }
+        const a = track(id, d), cur = alertId === id;
+        if (cur && d > a.min + 60) { zDone[id] = 1; continue; }
         const front = last.h === null || last.h === undefined || angle(bearing(p, F), last.h) < 60;
         const D = Math.min(1500, Math.max(300, 2.5 * v + Math.max(0, v * v - lim(s2[4]) ** 2) / 2.6 + 150));
-        if (d < D + 300 && closing && front && (!sbest || d < sbest.d)) sbest = {s: s2, d};
+        const ok = cur ? d < D + 450 && d <= a.min + 60 : front && d < D + 300 && nearing(a);
+        if (ok && (!sbest || a.min < sbest.d)) sbest = {s: s2, d: a.min};
       }
       if (inSec) { zoneTick(); return; }
       if (sbest && (!best || sbest.d < best.d)) {
@@ -493,38 +518,45 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
         zoneMsg(); return;
       }
       if (!best) { hide(); zoneMsg(); return; }
-      const red = best.d <= best.D, st = red ? 2 : 1;
+      const red = best.d <= best.D || stage[best.c.id] === 2, st = red ? 2 : 1;
       if ((stage[best.c.id] || 0) < st) { beep(st === 2 ? 2 : 1); stage[best.c.id] = st; }
       alertId = best.c.id; alertIn = red;
       activeZone = red && best.c.key ? {id: 'cam' + best.c.id, lat: best.c.lat, lng: best.c.lng, r: best.D + 30, key: best.c.key, cut: [last.lat, last.lng]} : null;
-      const over = best.c.ms && last.v > best.c.ms + 2;
+      best.c.over = !!best.c.ms && (best.c.over ? last.v > best.c.ms - 1 : last.v > best.c.ms + 3);
+      const over = best.c.over;
       const where = best.d < 80 ? 'Radar maintenant' : 'Radar dans ' + km2(best.d);
       showAlert(over ? `Ralentis à ${best.c.ms} km/h` : where, over ? where : (best.c.ms ? `Limité à ${best.c.ms} km/h` : 'Radar fixe'), alertIn, 'exact');
       zoneMsg(); return;
     }
     if (!zones.length) { activeZone = null; hide(); zoneMsg(); return; }
     const look = Math.max(400, last.v / 3.6 * 25);
-    const carKey = roadKeyAt(p, 20);
-    let inside = null, ahead = null, best = Infinity;
+    const carKey = stableKey(roadKeyAt(p, 20));
+    let inside = null, ahead = null, best = Infinity, curAhead = null;
     for (const z of zones) {
       if (z.keyV !== roadsV && roads.length && hav(p, [z.lat, z.lng]) < z.r + 1500) { z.key = roadKeyAt(z.cam, 35); z.keyV = roadsV; }
       const dc = hav(p, [z.lat, z.lng]), d = dc - z.r;
-      const closing = prevD[z.id] !== undefined && d < prevD[z.id] - 1;
-      prevD[z.id] = d;
+      if (d > 3000) { delete appr[z.id]; continue; }
       // once inside a zone, stay in it until really out (a crossing street must not end the alert)
       const stay = zoneRun && zoneRun.id === z.id && dc <= z.r + 25;
       // a zone just left is not announced again until you are well away from it
-      if (zDone[z.id] && !stay) { if (d > 300) delete zDone[z.id]; else continue; }
-      zMin[z.id] = Math.min(zMin[z.id] === undefined ? d : zMin[z.id], d);
-      const same = !z.key || !carKey || carKey === z.key, cur = alertId === z.id && d < zMin[z.id] + 40;
+      if (zDone[z.id] && !stay) { if (d > 600) { delete zDone[z.id]; delete appr[z.id]; } else continue; }
+      const a = track(z.id, d);
+      if (alertId === z.id && !stay && d > 0 && d > Math.max(0, a.min) + 60) { zDone[z.id] = 1; continue; }
+      const zfront = last.h === null || last.h === undefined || d < 100 || angle(bearing(p, [z.lat, z.lng]), last.h) < 75;
+      const same = !z.key || !carKey || carKey === z.key, cur = alertId === z.id && d <= a.min + 60;
       if (!same && !stay && !cur) continue;
       if (d <= 0 || stay) {
         // overlapping zones: keep the one already being counted down
         const keep = zoneRun && zoneRun.id === z.id;
         if (!inside || keep || (!(zoneRun && inside.z.id === zoneRun.id) && d < inside.d)) inside = {z, d};
       }
-      else if (d < look + (cur ? 60 : 0) && (closing || cur) && d < best) { best = d; ahead = z; }
+      else if (cur ? d < look + 450 : d < look && zfront && nearing(a)) {
+        if (cur) curAhead = {z, d: Math.max(0, a.min)};
+        else if (Math.max(0, a.min) < best) { best = Math.max(0, a.min); ahead = z; }
+      }
     }
+    // the zone already announced keeps the line until it is entered or left behind
+    if (curAhead) { ahead = curAhead.z; best = curAhead.d; }
     activeZone = inside ? inside.z : null;
     if (inside) {
       if (!alertIn) beep(3);
@@ -542,6 +574,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       showAlert(zoneRun.rem < 60 ? 'Fin de zone proche' : 'Zone restante ' + km2(zoneRun.rem), 'Zone de danger · respecte la limitation', true, 'zone');
     } else if (ahead) {
       if (zoneRun) zDone[zoneRun.id] = 1;
+      if (zDone[ahead.id]) { zoneRun = null; hide(); zoneMsg(); return; }
       zoneRun = null;
       if (alertId !== ahead.id) beep(1);
       alertId = ahead.id; alertIn = false;
@@ -1396,11 +1429,14 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     fixes++;
     if (last) gap = gap === null ? t - last.t : gap * .8 + (t - last.t) * .2;
     lastAcc = acc;
-    let v = (mps !== null && mps !== undefined && mps >= 0) ? mps * 3.6
-      : (last && t > last.t ? hav([last.lat, last.lng], [lat, lng]) / ((t - last.t) / 1000) * 3.6 : 0);
-    if (v > 250) v = last ? last.v : 0;
+    fixHist.push([lat, lng, t]); while (fixHist.length > 5 || (fixHist.length > 2 && t - fixHist[0][2] > 6000)) fixHist.shift();
+    const f0 = fixHist[0], span = (t - f0[2]) / 1000, moved = hav([f0[0], f0[1]], [lat, lng]);
+    let raw = (mps !== null && mps !== undefined && mps >= 0) ? mps * 3.6 : (span > 0 ? moved / span * 3.6 : 0);
+    if (raw > 250) raw = last ? last.v : 0;
+    const v = last ? last.v * .55 + raw * .45 : raw;
     let h = last ? last.h : null;
-    if (last && hav([last.lat, last.lng], [lat, lng]) > 3) h = bearing([last.lat, last.lng], [lat, lng]);
+    if (moved > 10) h = bearing([f0[0], f0[1]], [lat, lng]);
+    else if (last && (mps || 0) > 3 && hav([last.lat, last.lng], [lat, lng]) > 3) h = bearing([last.lat, last.lng], [lat, lng]);
     $('#spd').textContent = Math.round(v);
     if (!rec && $('#auto').checked) { fast = v >= 15 ? fast + 1 : 0; if (fast >= 3) { last = {lat, lng, t, v, h}; start(t, false); } }
     if (rec && acc <= 50) {
@@ -1515,7 +1551,9 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     viewing = null;
     simTimer = setInterval(() => {
       const q = path[s++]; t += 1000;
-      onFix(q[0], q[1], t, 6, q[2] / 3.6);
+      // #bruit in the address: imitate a real GPS (positions off by a few metres, no speed reading)
+      if (location.hash === '#bruit') { const j = move([q[0], q[1]], Math.random() * 9, Math.random() * 360); onFix(j[0], j[1], t, 9, null); }
+      else onFix(q[0], q[1], t, 6, q[2] / 3.6);
       if (s >= path.length) { clearInterval(simTimer); simTimer = null; stop(); sample = false; zones = []; cams = []; country = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; roadsTile = null; named = []; zoneTick(); draw(); }
     }, 100);
     start(t, true);
