@@ -29,8 +29,9 @@ def query(cc: str) -> list:
     q = (
         "[out:json][timeout:180];"
         f'area["ISO3166-1"="{cc}"]["admin_level"="2"]->.a;'
-        'node["highway"="speed_camera"](area.a);'
-        "out body;"
+        '(node["highway"="speed_camera"](area.a);'
+        'rel["type"="enforcement"]["enforcement"="average_speed"](area.a););'
+        "out body;>;out skel qt;"
     )
     body = urllib.parse.urlencode({"data": q}).encode()
     last_error = None
@@ -46,6 +47,26 @@ def query(cc: str) -> list:
                 print(f"  {cc} : échec sur {url} ({e}), nouvel essai…", flush=True)
                 time.sleep(10)
     raise RuntimeError(f"{cc} : impossible de joindre Overpass ({last_error})")
+
+
+def sections(elements: list) -> list:
+    """Radars de tronçon : relations OSM « enforcement=average_speed ».
+    Début = membre « from » (sinon le premier « device »), fin = « to » (sinon le dernier « device »)."""
+    nodes = {e["id"]: (e["lat"], e["lon"]) for e in elements if e.get("type") == "node" and "lat" in e}
+    out = []
+    for r in elements:
+        if r.get("type") != "relation":
+            continue
+        mem = [m for m in r.get("members", []) if m.get("type") == "node" and m.get("ref") in nodes]
+        role = lambda name: [m["ref"] for m in mem if m.get("role") == name]
+        dev = role("device")
+        a = (role("from") or dev[:1])
+        b = (role("to") or dev[-1:])
+        if not a or not b or a[0] == b[0]:
+            continue
+        (la, lo), (lb, lob) = nodes[a[0]], nodes[b[0]]
+        out.append([round(la, 5), round(lo, 5), round(lb, 5), round(lob, 5), maxspeed(r.get("tags", {})), r["id"]])
+    return sorted(out)
 
 
 def maxspeed(tags: dict) -> int:
@@ -70,19 +91,23 @@ def main() -> int:
         except RuntimeError as e:
             print(f"  {e} : on garde l'ancien fichier.")
             continue
+        in_sections = {m["ref"] for r in nodes if r.get("type") == "relation" for m in r.get("members", [])}
         cams = sorted(
             [round(n["lat"], 5), round(n["lon"], 5), maxspeed(n.get("tags", {})), n["id"]]
             for n in nodes
-            if n.get("type") == "node" and "lat" in n
+            if n.get("type") == "node" and "lat" in n and n.get("tags", {}).get("highway") == "speed_camera"
+            and n["id"] not in in_sections  # les caméras d'un tronçon sont annoncées avec le tronçon
         )
+        secs = sections(nodes)
         if not cams:
             print(f"  {cc} : aucun radar reçu, on garde l'ancien fichier.")
             continue
         doc = {"country": cc, "updated": today, "source": "© contributeurs OpenStreetMap, ODbL",
-               "fields": ["lat", "lng", "maxspeed", "osm_id"], "cameras": cams}
+               "fields": ["lat", "lng", "maxspeed", "osm_id"], "cameras": cams,
+               "section_fields": ["from_lat", "from_lng", "to_lat", "to_lng", "maxspeed", "osm_id"], "sections": secs}
         (OUT / f"{cc}.json").write_text(json.dumps(doc, separators=(",", ":")))
-        index["countries"][cc] = {"count": len(cams), "updated": today}
-        print(f"  {cc} : {len(cams)} radars.", flush=True)
+        index["countries"][cc] = {"count": len(cams), "sections": len(secs), "updated": today}
+        print(f"  {cc} : {len(cams)} radars, {len(secs)} tronçons.", flush=True)
         ok += 1
         time.sleep(10)  # rester poli avec le serveur Overpass
     index["updated"] = today

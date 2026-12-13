@@ -1,12 +1,14 @@
 # Trajets : page web pour l'écran de la Tesla
 
-Une page à ouvrir dans le navigateur de la voiture. Elle montre :
+Une page à ouvrir dans le navigateur de la voiture. À l'écran :
 
-- une vue 3D de la route, avec les rues autour de toi (OpenStreetMap) ;
-- les alertes radars, en **zones de danger** ou en **position exacte**, selon le pays ;
-- l'historique de tes trajets (distance, durée, vitesse).
+- **le nom de la rue** où tu roules, avec le numéro de route et la commune ;
+- **une ligne radar** juste en dessous : « Radar dans 450 m », « Zone de radar dans 300 m » puis « Zone restante 1,2 km », ou pour un **radar de tronçon** « Tronçon : reste 2,5 km » avec ta vitesse moyenne ;
+- au démarrage et à chaque changement de pays, le mode utilisé (zones de danger ou position exacte) s'affiche quelques secondes.
 
-Les radars sont enregistrés dans le dossier `radars/`, un fichier par pays, à côté de la page.
+Tout le reste est dans les **réglages** (roue dentée) : vue 3D facultative, mode radar, son, base radars, trajets enregistrés.
+
+Les radars fixes et les radars de tronçon sont enregistrés dans le dossier `radars/`, un fichier par pays, à côté de la page.
 Une mise à jour automatique les rafraîchit chaque lundi. Tu peux aussi la lancer avec le bouton **Mettre à jour** de la page.
 
 ## Contenu du dossier

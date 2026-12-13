@@ -31,7 +31,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #v3d{position:absolute;inset:0;width:100%;height:100%;display:block;background:#10141a}
 #v3d[hidden],#gl[hidden],#nogps[hidden],#cmp[hidden]{display:none}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0b111b}
-#nogps{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;color:var(--mute);font-size:15px;background:rgba(11,17,27,.9)}
+#nogps{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;text-align:center;color:var(--mute);font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.radar,#toast{display:flex;align-items:center;gap:14px;border-radius:16px;padding:12px 18px;background:var(--panel);border:1px solid var(--line);min-height:68px}
+.radar svg,#toast svg{width:34px;height:34px;flex:none}
+.radar b{display:block;font:700 clamp(20px,4.4vw,28px)/1.15 "Inter Tight",Inter,sans-serif}
+.radar span,#toast span{display:block;color:var(--mute);font-size:15px}
+.radar.idle b{font:600 17px/1.3 Inter,sans-serif;color:var(--mute)}
+.radar.near{background:#2a1513;border-color:var(--bad)}
+.radar.near span{color:#ffd0cc}
+.radar.in{background:var(--bad);border-color:var(--bad)}
+.radar.in span{color:#fff}
+#toast{min-height:0;padding:10px 16px;background:var(--row)}
+#toast b{font-weight:600;font-size:16px}
+#toast[hidden],.mapw[hidden],#rS[hidden],#tS[hidden]{display:none}
 #nogps p{margin:0;max-width:440px}
 #locBtn{min-height:50px;padding:0 22px;border-radius:12px;background:var(--ink);color:#0e1114;font:700 16px "Inter Tight",sans-serif}
 #ngH{color:#ffd0cc;font-size:14px;line-height:1.45}
@@ -112,17 +124,14 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     <div class="st"><b id="stName">Recherche de ta rue…</b><span id="stSub">En attente de ta position</span></div>
     <button id="gear" aria-label="Ouvrir les réglages" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.5h4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
   </header>
-  <div class="mapw" id="win">
+  <div id="radar" class="radar idle" role="status" aria-live="polite"><span id="rI"></span><div><b id="rT">Recherche des radars…</b><span id="rS"></span></div></div>
+  <div id="toast" hidden><span id="tI"></span><div><b id="tT"></b><span id="tS"></span></div></div>
+  <div id="nogps" hidden><p id="ngT">Les alertes démarreront dès que ta position sera trouvée.</p><button id="locBtn">Activer la position</button><p id="ngH" hidden></p></div>
+  <div class="mapw" id="win" hidden>
     <svg id="map" role="img" aria-label="Tracé de la route empruntée et zones de danger"></svg>
-    <div id="alert" role="alert" hidden>
-      <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 L41 38 H3 Z" fill="#fff"/><path d="M22 4 L41 38 H3 Z" fill="none" stroke="#e8251a" stroke-width="3" stroke-linejoin="round"/><rect x="20" y="15" width="4" height="12" rx="2" fill="#e8251a"/><circle cx="22" cy="32" r="2.4" fill="#e8251a"/></svg>
-      <div><b id="aT">Zone de danger</b><span id="aS">dans 600 m</span></div>
-    </div>
     <canvas id="v3d" hidden aria-label="Vue 3D de la route"></canvas>
     <canvas id="gl" hidden aria-label="Vue 3D de la route"></canvas>
-    <div id="nogps" hidden><p id="ngT">La vue s’affichera dès que ta position sera trouvée.</p><button id="locBtn">Activer la position</button><p id="ngH" hidden></p></div>
     <div id="rst" hidden></div>
-    <div id="mb" class="mb"><span id="mbI"></span><span id="mbT">Pays : en attente de ta position</span></div>
     <button id="cmp" hidden aria-label="Orientation de la carte"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="needle"><path d="M0,-15 L6,2 L-6,2 Z" fill="#e8251a"/><path d="M0,15 L6,2 L-6,2 Z" fill="#c9d0d8"/></g></svg><span id="cmpT">Nord</span></button>
     <button id="follow" hidden>Revenir au direct</button>
   </div>
@@ -149,6 +158,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   </div>
 
   <h2>Affichage</h2>
+  <label class="sw"><input type="checkbox" id="showWin"><span><b>Afficher la vue</b><em>Une petite fenêtre 3D ou vue du dessus sous l'adresse</em></span></label>
   <div class="seg" id="vt" role="group" aria-label="Vue">
     <button data-v="3d" aria-pressed="true">Vue 3D</button>
     <button data-v="2d" aria-pressed="false">Vue du dessus</button>
@@ -214,9 +224,9 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   let trips = []; try { trips = JSON.parse(get(KEY, '[]')) || []; } catch (e) { trips = []; }
   const save = () => { for (;;) { try { localStorage.setItem(KEY, JSON.stringify(trips)); return; } catch (e) { if (trips.length <= 1) return; trips.pop(); } } };
-  for (const id of ['zon', 'snd', 'auto']) {
+  for (const id of ['zon', 'snd', 'auto', 'showWin']) {
     const el = $('#' + id);
-    el.checked = get(KEY + '.' + id, '1') === '1';
+    el.checked = get(KEY + '.' + id, id === 'showWin' ? '0' : '1') === '1';
     el.addEventListener('change', () => { put(KEY + '.' + id, el.checked ? '1' : '0'); zoneTick(); draw(); });
   }
 
@@ -247,9 +257,9 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   let cams = [], simCams = [], stage = {};
   const eff = () => !country ? null : (BANNED[country] || !COUNTRIES[country]) ? 'off' : (mode === 'exact' && EXACT_OK[country]) ? 'exact' : 'zone';
   const applySample = () => {
-    zones = []; cams = [];
-    if (eff() === 'exact') cams = simCams.map(c => Object.assign({}, c));
-    else if (eff() === 'zone') zones = simCams.map(c => makeZone(c.id, [c.lat, c.lng], c.ms));
+    zones = []; cams = []; secs = []; inSec = null;
+    if (eff() === 'exact') { cams = simCams.map(c => Object.assign({}, c)); secs = simSecs.slice(); }
+    else if (eff() === 'zone') zones = simCams.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)).concat(simSecs.map(secZone));
   };
   let nomCountry = null;
   let zones = [], country = null, sample = false, fetchAt = null, fetching = false, failUntil = 0;
@@ -262,12 +272,29 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     return {id: String(id), lat: c[0], lng: c[1], r, cam: cam, key: null, keyV: -1};
   };
 
+  // a section control seen as one long danger zone (France): it covers the whole section, with a random margin
+  const secZone = x => {
+    const F = [x[0], x[1]], T2 = [x[2], x[3]], len = hav(F, T2), rnd = rng(Number(x[5]) % 4294967296 || 11);
+    const mid = [(x[0] + x[2]) / 2, (x[1] + x[3]) / 2], r = len / 2 + 300 + rnd() * 400;
+    const c = move(mid, rnd() * 200, rnd() * 360);
+    return {id: 'sz' + x[5], lat: c[0], lng: c[1], r, cam: F, key: null, keyV: -1};
+  };
   const ICON = {
     exact: '<svg viewBox="0 0 26 26"><rect x="3" y="6" width="20" height="15" rx="4" fill="#e8251a"/><circle cx="13" cy="13.5" r="4.2" fill="#fff"/><circle cx="13" cy="13.5" r="1.9" fill="#e8251a"/></svg>',
     zone: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="rgba(232,37,26,.2)" stroke="#e8251a" stroke-width="2.2" stroke-dasharray="4 3"/></svg>',
     off: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#929ba5" stroke-width="2.2"/><path d="M6 20 L20 6" stroke="#929ba5" stroke-width="2.2"/></svg>',
-    wait: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#929ba5" stroke-width="2.2" stroke-dasharray="2 4"/></svg>'
+    wait: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#929ba5" stroke-width="2.2" stroke-dasharray="2 4"/></svg>',
+    ok: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#36c27a" stroke-width="2.2"/><path d="M8 13.5 L11.5 17 L18 10" fill="none" stroke="#36c27a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sec: '<svg viewBox="0 0 26 26"><rect x="1" y="8" width="9" height="9" rx="2" fill="#e8251a"/><rect x="16" y="8" width="9" height="9" rx="2" fill="#e8251a"/><path d="M10 12.5 H16" stroke="#e8251a" stroke-width="2.2" stroke-dasharray="2 2"/><circle cx="5.5" cy="12.5" r="2" fill="#fff"/><circle cx="20.5" cy="12.5" r="2" fill="#fff"/></svg>',
+    warn: '<svg viewBox="0 0 26 26"><path d="M13 2 L25 23 H1 Z" fill="#fff"/><rect x="11.8" y="9" width="2.4" height="7.5" rx="1.2" fill="#e8251a"/><circle cx="13" cy="19.6" r="1.5" fill="#e8251a"/></svg>'
   };
+  const km2 = m => m < 1000 ? Math.max(50, Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+  const radarUI = (state, ic, t, sub) => {
+    const el = $('#radar'); el.className = 'radar ' + state;
+    $('#rI').innerHTML = ICON[ic] || ''; $('#rT').textContent = t; $('#rS').textContent = sub || ''; $('#rS').hidden = !sub;
+  };
+  // country + mode: shown a few seconds at start and at each change, then only in the settings
+  let lastBadge = '', toastT = 0;
   const badge = () => {
     const m = eff(), name = COUNTRIES[country];
     let ic = 'wait', t = 'Pays : en attente de ta position', sub = '';
@@ -275,8 +302,10 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     else if (m === 'exact') { ic = 'exact'; t = `${name} : position exacte des radars`; }
     else if (m === 'zone') { ic = 'zone'; t = `${name} : zones de danger`; if (mode === 'exact') sub = 'Position exacte interdite dans ce pays'; }
     else if (m === 'off') { ic = 'off'; t = name ? `${name} : alertes radars coupées` : 'Pays non pris en charge : alertes coupées'; sub = name ? 'Interdites au volant dans ce pays' : ''; }
-    $('#mbI').innerHTML = ICON[ic];
-    $('#mbT').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : '');
+    if (ic === 'wait' || t === lastBadge) return;
+    lastBadge = t;
+    $('#tI').innerHTML = ICON[ic]; $('#tT').textContent = t; $('#tS').textContent = sub; $('#tS').hidden = !sub;
+    $('#toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('#toast').hidden = true; }, 6000);
   };
   const zoneMsg = () => {
     badge();
@@ -311,7 +340,8 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     try {
       const r = await fetch('radars/' + cc + '.json', {cache: 'no-store'}); if (!r.ok) throw 0;
       const d = await r.json();
-      DB.files[cc] = Array.isArray(d.cameras) ? d.cameras.filter(c => Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') : null;
+      const ok3 = a => Array.isArray(a) && typeof a[0] === 'number' && typeof a[1] === 'number';
+      DB.files[cc] = Array.isArray(d.cameras) ? {cams: d.cameras.filter(ok3), secs: Array.isArray(d.sections) ? d.sections.filter(x => ok3(x) && typeof x[2] === 'number' && typeof x[3] === 'number') : []} : null;
     } catch (e) { DB.files[cc] = null; }
     return DB.files[cc];
   };
@@ -357,11 +387,12 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       country = cc;
       if (sample) return;
       const m = eff();
-      let list = [];
+      let list = [], sl = [];
       if (m === 'zone' || m === 'exact') {
         const file = await loadCountry(country);
         if (file) {
-          list = file.filter(c => hav([lat, lng], [c[0], c[1]]) < 25000)
+          sl = file.secs.filter(x => hav([lat, lng], [x[0], x[1]]) < 30000);
+          list = file.cams.filter(c => hav([lat, lng], [c[0], c[1]]) < 25000)
             .map(c => ({id: String(c[3] !== undefined ? c[3] : c[0] + ',' + c[1]), lat: c[0], lng: c[1], ms: Number(c[2]) || 0}));
           src = 'file';
         } else {
@@ -371,8 +402,9 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
           src = 'live';
         }
       }
-      zones = m === 'zone' ? list.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)) : [];
+      zones = m === 'zone' ? list.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)).concat(sl.map(secZone)) : [];
       cams = m === 'exact' ? list : [];
+      secs = m === 'exact' ? sl : []; inSec = null;
       prevD = {}; stage = {};
       fetchAt = [lat, lng]; failUntil = 0;
     } catch (e) {
@@ -386,15 +418,20 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     if (!fetchAt || hav(fetchAt, [last.lat, last.lng]) > 8000) fetchZones(last.lat, last.lng);
   };
 
-  const showAlert = (t, s, inside) => {
-    const a = $('#alert');
-    a.hidden = false; a.classList.toggle('in', inside);
-    $('#aT').textContent = t; $('#aS').textContent = s;
+  const showAlert = (t, s, inside, ic) => radarUI(inside ? 'in' : 'near', ic || 'warn', t, s);
+  const idleUI = () => {
+    const m = eff(), name = COUNTRIES[country];
+    if (!$('#zon').checked) radarUI('idle', 'off', 'Alertes radars désactivées', '');
+    else if (!last) radarUI('idle', 'wait', 'Recherche de ta position…', '');
+    else if (m === null) radarUI('idle', 'wait', 'Recherche des radars…', '');
+    else if (m === 'off') radarUI('idle', 'off', name ? `${name} : alertes radars coupées` : 'Pays non pris en charge', name ? 'Interdites au volant dans ce pays' : '');
+    else radarUI('idle', 'ok', 'Aucun radar à proximité', '');
   };
+  let secs = [], simSecs = [], inSec = null;
   const angle = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
   const zoneTick = () => {
     const m = eff();
-    const hide = () => { $('#alert').hidden = true; alertId = null; alertIn = false; activeZone = null; };
+    const hide = () => { idleUI(); alertId = null; alertIn = false; activeZone = null; };
     if (!$('#zon').checked || !last || m === 'off' || m === null) { hide(); zoneMsg(); return; }
     const p = [last.lat, last.lng];
     if (m === 'exact') {
@@ -414,14 +451,44 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
         const D = slow(c);
         if (same && d < D + 300 && closing && front && (!best || d < best.d)) best = {c, d, D};
       }
+      // section controls (average speed): approach, then remaining distance and your average
+      if (inSec) {
+        const s2 = inSec.s, rem = hav(p, [s2[2], s2[3]]);
+        inSec.dist += inSec.prev ? hav(inSec.prev, p) : 0; inSec.prev = p;
+        const el2 = (last.t - inSec.t0) / 1000, avg = el2 > 5 ? inSec.dist / el2 * 3.6 : last.v;
+        if (rem < 40 || rem > inSec.minRem + 150 || el2 > 3600) { beep(1); inSec = null; }
+        else {
+          inSec.minRem = Math.min(inSec.minRem, rem);
+          const over = s2[4] && avg > s2[4] + 1;
+          alertId = 'sec' + s2[5]; alertIn = true; activeZone = null;
+          radarUI(over ? 'in' : 'near', 'sec', 'Tronçon : reste ' + km2(rem), `Ta moyenne ${Math.round(avg)} km/h` + (s2[4] ? ` · limite ${s2[4]} km/h` : ''));
+          zoneMsg(); return;
+        }
+      }
+      let sbest = null;
+      for (const s2 of secs) {
+        const F = [s2[0], s2[1]], T2 = [s2[2], s2[3]], d = hav(p, F), id = 'sec' + s2[5];
+        const closing = prevD[id] !== undefined && d < prevD[id] - 1; prevD[id] = d;
+        if (d < 60 && hav(p, T2) < hav(F, T2) + 30) { inSec = {s: s2, t0: last.t, dist: 0, prev: p, minRem: hav(p, T2)}; beep(2); break; }
+        const front = last.h === null || last.h === undefined || angle(bearing(p, F), last.h) < 60;
+        const D = Math.min(1500, Math.max(300, 2.5 * v + Math.max(0, v * v - lim(s2[4]) ** 2) / 2.6 + 150));
+        if (d < D + 300 && closing && front && (!sbest || d < sbest.d)) sbest = {s: s2, d};
+      }
+      if (inSec) { zoneTick(); return; }
+      if (sbest && (!best || sbest.d < best.d)) {
+        if ((stage['sec' + sbest.s[5]] || 0) < 1) { beep(1); stage['sec' + sbest.s[5]] = 1; }
+        alertId = 'sec' + sbest.s[5]; alertIn = false; activeZone = null;
+        radarUI('near', 'sec', 'Radar de tronçon dans ' + km2(sbest.d), 'Vitesse moyenne contrôlée' + (sbest.s[4] ? ` · ${sbest.s[4]} km/h` : ''));
+        zoneMsg(); return;
+      }
       if (!best) { hide(); zoneMsg(); return; }
       const red = best.d <= best.D, st = red ? 2 : 1;
       if ((stage[best.c.id] || 0) < st) { beep(st === 2 ? 2 : 1); stage[best.c.id] = st; }
       alertId = best.c.id; alertIn = red;
       activeZone = red && best.c.key ? {id: 'cam' + best.c.id, lat: best.c.lat, lng: best.c.lng, r: best.D + 30, key: best.c.key, cut: [last.lat, last.lng]} : null;
       const over = best.c.ms && last.v > best.c.ms + 2;
-      const dist = best.d < 80 ? 'maintenant' : 'dans ' + Math.max(50, Math.round(best.d / 50) * 50) + ' m';
-      showAlert(over ? `Ralentis à ${best.c.ms} km/h` : 'Radar fixe' + (best.c.ms ? ' · ' + best.c.ms + ' km/h' : ''), over ? 'radar ' + dist : dist, alertIn);
+      const where = best.d < 80 ? 'Radar maintenant' : 'Radar dans ' + km2(best.d);
+      showAlert(over ? `Ralentis à ${best.c.ms} km/h` : where, over ? where : (best.c.ms ? `Limité à ${best.c.ms} km/h` : 'Radar fixe'), alertIn, 'exact');
       zoneMsg(); return;
     }
     if (!zones.length) { activeZone = null; hide(); zoneMsg(); return; }
@@ -442,11 +509,15 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     if (inside) {
       if (alertId !== inside.z.id || !alertIn) beep(3);
       alertId = inside.z.id; alertIn = true;
-      showAlert('Zone de danger', 'Reste vigilant, respecte la limitation', true);
+      const z = inside.z, k2 = Math.cos(rad(last.lat)) * 111320;
+      const rx = (last.lng - z.lng) * k2, ry = (last.lat - z.lat) * 111320;
+      let rem = z.r - Math.hypot(rx, ry);
+      if (last.h !== null && last.h !== undefined) { const ux = Math.sin(rad(last.h)), uy = Math.cos(rad(last.h)), b2 = ux * rx + uy * ry; rem = -b2 + Math.sqrt(Math.max(0, b2 * b2 - (rx * rx + ry * ry - z.r * z.r))); }
+      showAlert('Zone restante ' + km2(rem), 'Zone de danger · respecte la limitation', true, 'zone');
     } else if (ahead) {
       if (alertId !== ahead.id) beep(1);
       alertId = ahead.id; alertIn = false;
-      showAlert('Zone de danger', 'dans ' + Math.max(100, Math.round(best / 100) * 100) + ' m', false);
+      showAlert('Zone de radar dans ' + km2(best), 'Zone de danger', false, 'zone');
     } else hide();
     zoneMsg();
   };
@@ -682,9 +753,21 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     const k = Math.min(1, (now - pT0) / pDur), dh = ((pTo.h - pFrom.h + 540) % 360) - 180;
     return {x: pFrom.x + (pTo.x - pFrom.x) * k, y: pFrom.y + (pTo.y - pFrom.y) * k, h: (pFrom.h + dh * k + 360) % 360};
   };
+  const snap = q => {
+    if (roadsSample || !roads.length) return q;
+    let best = 18, out = q;
+    for (const r of roads) for (let i = 0; i < r.p.length - 1; i++) {
+      const a = r.p[i], b = r.p[i + 1];
+      if (Math.min(a[0], b[0]) > q[0] + 20 || Math.max(a[0], b[0]) < q[0] - 20 || Math.min(a[1], b[1]) > q[1] + 20 || Math.max(a[1], b[1]) < q[1] - 20) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)), x = a[0] + dx * t, y = a[1] + dy * t, d = Math.hypot(x - q[0], y - q[1]);
+      if (d < best) { best = d; out = [x, y]; }
+    }
+    return out;
+  };
   const setPose = (lat, lng, h) => {
     setOrigin(lat, lng);
-    const now = performance.now(), m = toM(lat, lng);
+    const now = performance.now(), m = snap(toM(lat, lng));
     const hh = h === null || h === undefined ? (pTo ? pTo.h : 0) : h;
     pFrom = pTo ? poseAt(now) : null;
     pTo = {x: m[0], y: m[1], h: hh};
@@ -1141,9 +1224,12 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   const svg = $('#map');
   const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
   const draw = () => {
-    const show3d = view === '3d' && !viewing;
+    const showWin = $('#showWin').checked || !!viewing;
+    $('#win').hidden = !showWin;
+    const show3d = view === '3d' && !viewing && showWin;
     if (GL) { GL.el.hidden = !show3d; cv.hidden = true; } else cv.hidden = !show3d;
     $('#nogps').hidden = !!last || !!viewing || !!simTimer;
+    if (!showWin) return;
     svg.style.visibility = show3d ? 'hidden' : '';
     $('#cmp').hidden = show3d || !!viewing;
     if (show3d) return;
@@ -1362,10 +1448,11 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     const from = last ? [last.lat, last.lng] : [45.764, 4.835];
     const path = simPath(from);
     sample = true; country = mode === 'exact' ? 'BE' : 'FR'; prevD = {}; stage = {};
-    simCams = [150, 330, 500].map(i => {
+    simCams = [150, 500].map(i => {
       const q = path[i], c = move([q[0], q[1]], 12, Math.random() * 360);
       return {id: String(1000 + i), lat: c[0], lng: c[1], ms: q[2] > 70 ? 90 : 50};
     });
+    simSecs = [[path[290][0], path[290][1], path[400][0], path[400][1], 90, 7001]];
     applySample();
     setOrigin(from[0], from[1]);
     roadsSample = true;
