@@ -10,34 +10,46 @@
 <style>
 :root{color-scheme:dark;--bg:#0e1114;--panel:#171b20;--row:#1f242a;--line:#262b32;--ink:#f2f4f6;--mute:#929ba5;--acc:#3f86ff;--ok:#36c27a;--bad:#e8251a}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 360px}
-.mapw{position:relative;min-height:0;overflow:hidden}
+.app{max-width:680px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:10px}
+.street{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 10px 10px 18px;min-height:76px}
+.st{flex:1;display:flex;flex-direction:column;gap:2px}
+.st b{font:700 clamp(22px,4.6vw,30px)/1.15 "Inter Tight",Inter,sans-serif;overflow-wrap:anywhere}
+.st span{color:var(--mute);font-size:15px}
+#gear{width:54px;height:54px;border-radius:14px;background:var(--row);border:1px solid var(--line);flex:none;display:grid;place-items:center;color:var(--ink)}
+#gear svg{width:28px;height:28px}
+#scrim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.55)}
+#scrim[hidden],#drawer[hidden],#ngH[hidden]{display:none}
+#close{width:44px;height:44px;border-radius:10px;font-size:26px;color:var(--mute);margin-left:4px}
+.mapw{position:relative;aspect-ratio:16/10;max-height:70vh;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0b111b}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;background-color:#12161b;background-image:linear-gradient(#1a1f25 1px,transparent 1px),linear-gradient(90deg,#1a1f25 1px,transparent 1px);background-size:48px 48px}
 #v3d{position:absolute;inset:0;width:100%;height:100%;display:block;background:#10141a}
 #v3d[hidden],#gl[hidden],#nogps[hidden],#cmp[hidden]{display:none}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0b111b}
-#nogps{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:16px;pointer-events:none;z-index:3}
-.mb{position:absolute;z-index:5;left:14px;bottom:20px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 210px);min-height:48px;padding:8px 16px 8px 12px;border-radius:14px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);font-weight:600;font-size:15px}
-.mb svg{width:26px;height:26px;flex:none}
+#nogps{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;color:var(--mute);font-size:15px;background:rgba(11,17,27,.9)}
+#nogps p{margin:0;max-width:440px}
+#locBtn{min-height:50px;padding:0 22px;border-radius:12px;background:var(--ink);color:#0e1114;font:700 16px "Inter Tight",sans-serif}
+#ngH{color:#ffd0cc;font-size:14px;line-height:1.45}
+.mb{position:absolute;z-index:5;left:10px;bottom:10px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 90px);min-height:40px;padding:6px 12px 6px 8px;border-radius:12px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);font-weight:600;font-size:14px}
+.mb svg{width:22px;height:22px;flex:none}
 .mb small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
-#cmp{position:absolute;z-index:5;right:14px;bottom:84px;width:64px;height:72px;border-radius:14px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mute)}
+#cmp{position:absolute;z-index:5;right:10px;bottom:10px;width:58px;height:66px;border-radius:14px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mute)}
 #cmp svg{width:34px;height:34px}
 #needle{transition:transform .3s}
-.vt{position:absolute;z-index:5;right:14px;bottom:20px;width:170px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4)}
-#follow{position:absolute;z-index:5;right:14px;bottom:84px;min-height:48px;padding:0 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#follow{position:absolute;z-index:5;right:10px;bottom:10px;min-height:48px;padding:0 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.4)}
 #follow[hidden],#alert[hidden]{display:none}
-#alert{position:absolute;z-index:6;top:16px;left:50%;transform:translateX(-50%);width:min(520px,calc(100% - 32px));display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:16px;background:#2a1513;border:2px solid var(--bad);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#alert{position:absolute;z-index:6;top:10px;left:50%;transform:translateX(-50%);width:min(520px,calc(100% - 20px));display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:16px;background:#2a1513;border:2px solid var(--bad);box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #alert.in{background:var(--bad)}
-#alert svg{width:44px;height:44px;flex:none}
-#alert b{display:block;font:700 26px/1.1 "Inter Tight",sans-serif}
+#alert svg{width:38px;height:38px;flex:none}
+#alert b{display:block;font:700 clamp(18px,3.6vw,24px)/1.1 "Inter Tight",sans-serif}
 #alert span{font-size:16px;color:#ffd0cc}
 #alert.in span{color:#fff}
-aside{background:var(--panel);border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+aside{position:fixed;z-index:20;top:0;right:0;bottom:0;width:min(400px,100%);background:var(--panel);border-left:1px solid var(--line);padding:18px max(18px,env(safe-area-inset-right)) 18px 18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;box-shadow:-10px 0 40px rgba(0,0,0,.5)}
+aside h2{margin-top:6px}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
 h1{font-size:26px}
 .pill{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:#262b32;color:var(--mute);white-space:nowrap}
@@ -90,16 +102,16 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
 .trip .del{width:44px;height:44px;border-radius:10px;color:var(--mute);font-size:20px;flex:none;margin-right:4px}
 .empty{font-size:14px;color:var(--mute);margin:0}
 .note{font-size:12.5px;color:var(--mute);margin:auto 0 0}
-@media(max-width:820px){
-  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto}
-  aside{border-left:0;border-top:1px solid var(--line)}
-}
 @media(prefers-reduced-motion:reduce){.sw input,.sw input::after,#needle{transition:none}}
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="mapw">
+<main class="app">
+  <header class="street">
+    <div class="st"><b id="stName">Recherche de ta rue…</b><span id="stSub">En attente de ta position</span></div>
+    <button id="gear" aria-label="Ouvrir les réglages" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.5h4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+  </header>
+  <div class="mapw" id="win">
     <svg id="map" role="img" aria-label="Tracé de la route empruntée et zones de danger"></svg>
     <div id="alert" role="alert" hidden>
       <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 L41 38 H3 Z" fill="#fff"/><path d="M22 4 L41 38 H3 Z" fill="none" stroke="#e8251a" stroke-width="3" stroke-linejoin="round"/><rect x="20" y="15" width="4" height="12" rx="2" fill="#e8251a"/><circle cx="22" cy="32" r="2.4" fill="#e8251a"/></svg>
@@ -107,65 +119,71 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     </div>
     <canvas id="v3d" hidden aria-label="Vue 3D de la route"></canvas>
     <canvas id="gl" hidden aria-label="Vue 3D de la route"></canvas>
-    <div id="nogps" hidden>La route s’affichera ici dès que le GPS répond</div>
+    <div id="nogps" hidden><p id="ngT">La vue s’affichera dès que ta position sera trouvée.</p><button id="locBtn">Activer la position</button><p id="ngH" hidden></p></div>
     <div id="mb" class="mb"><span id="mbI"></span><span id="mbT">Pays : en attente de ta position</span></div>
     <button id="cmp" hidden aria-label="Orientation de la carte"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="needle"><path d="M0,-15 L6,2 L-6,2 Z" fill="#e8251a"/><path d="M0,15 L6,2 L-6,2 Z" fill="#c9d0d8"/></g></svg><span id="cmpT">Nord</span></button>
     <button id="follow" hidden>Revenir au direct</button>
-    <div class="seg vt" id="vt" role="group" aria-label="Vue">
-      <button data-v="3d" aria-pressed="true">3D</button>
-      <button data-v="2d" aria-pressed="false">Dessus</button>
-    </div>
+  </div>
+</main>
+<div id="scrim" hidden></div>
+<aside id="drawer" hidden aria-label="Réglages">
+  <div class="hd"><h1>Réglages</h1><span class="pill" id="pill">GPS…</span><button id="close" aria-label="Fermer les réglages">×</button></div>
+
+  <h2>Trajet en cours</h2>
+
+  <div class="speed"><span class="big" id="spd">0</span><span>km/h</span></div>
+  <div class="what" id="what">Pas de trajet en cours</div>
+
+  <div class="stats">
+    <div><b id="sDist">0,0 km</b><span>distance</span></div>
+    <div><b id="sDur">0 min</b><span>durée</span></div>
+    <div><b id="sAvg">–</b><span>moyenne</span></div>
+    <div><b id="sMax">–</b><span>vitesse max</span></div>
   </div>
 
-  <aside>
-    <div class="hd"><h1>Trajets</h1><span class="pill" id="pill">GPS…</span></div>
+  <div class="btns">
+    <button id="rec">Démarrer</button>
+    <button id="sim">Simuler un trajet</button>
+  </div>
 
-    <div class="speed"><span class="big" id="spd">0</span><span>km/h</span></div>
-    <div class="what" id="what">Pas de trajet en cours</div>
+  <h2>Affichage</h2>
+  <div class="seg" id="vt" role="group" aria-label="Vue">
+    <button data-v="3d" aria-pressed="true">Vue 3D</button>
+    <button data-v="2d" aria-pressed="false">Vue du dessus</button>
+  </div>
 
-    <div class="stats">
-      <div><b id="sDist">0,0 km</b><span>distance</span></div>
-      <div><b id="sDur">0 min</b><span>durée</span></div>
-      <div><b id="sAvg">–</b><span>moyenne</span></div>
-      <div><b id="sMax">–</b><span>vitesse max</span></div>
+  <h2>Alertes radars</h2>
+  <label class="sw"><input type="checkbox" id="zon" checked><span><b>Alertes radars</b><em>Zone de danger ou position exacte, selon ton choix et le pays</em></span></label>
+  <div class="seg" id="mode" role="group" aria-label="Mode d'alerte">
+    <button data-m="zone" aria-pressed="true">Zones de danger</button>
+    <button data-m="exact" aria-pressed="false">Position radar</button>
+  </div>
+  <label class="sw"><input type="checkbox" id="snd" checked><span><b>Son</b><em>Bip à l'approche d'une zone ou d'un radar</em></span></label>
+  <label class="sw"><input type="checkbox" id="auto" checked><span><b>Enregistrement automatique</b><em>Démarre au-dessus de 15 km/h, s'arrête après 3 min à l'arrêt</em></span></label>
+
+  <div class="db">
+    <div class="dbh"><b>Base radars</b><span id="dbDate">…</span></div>
+    <div class="dbl" id="dbList"></div>
+    <div class="btns"><button id="dbUp">Mettre à jour</button><button id="dbSet">Réglages</button></div>
+    <div class="info" id="dbMsg" hidden></div>
+    <div class="cfg" id="dbCfg" hidden>
+      <label for="repo">Dépôt GitHub</label>
+      <input id="repo" type="text" placeholder="utilisateur/depot" autocomplete="off" spellcheck="false">
+      <label for="tok">Jeton GitHub (Actions en écriture, ce dépôt seulement)</label>
+      <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off">
+      <button id="dbSave">Enregistrer</button>
+      <p>Le jeton reste dans ce navigateur. Sans jeton, le bouton ouvre GitHub pour lancer la mise à jour à la main.</p>
     </div>
+  </div>
+  <div class="info" id="zst">Zones : en attente de ta position.</div>
+  <h2>Position</h2>
+  <div class="info" id="gps">En attente du GPS du navigateur…</div>
 
-    <div class="btns">
-      <button id="rec">Démarrer</button>
-      <button id="sim">Simuler un trajet</button>
-    </div>
+  <h2>Trajets enregistrés</h2>
+  <div class="trips" id="trips"></div>
 
-    <label class="sw"><input type="checkbox" id="zon" checked><span><b>Alertes radars</b><em>Zone de danger ou position exacte, selon ton choix et le pays</em></span></label>
-    <div class="seg" id="mode" role="group" aria-label="Mode d'alerte">
-      <button data-m="zone" aria-pressed="true">Zones de danger</button>
-      <button data-m="exact" aria-pressed="false">Position radar</button>
-    </div>
-    <label class="sw"><input type="checkbox" id="snd" checked><span><b>Son</b><em>Bip à l'approche d'une zone ou d'un radar</em></span></label>
-    <label class="sw"><input type="checkbox" id="auto" checked><span><b>Enregistrement automatique</b><em>Démarre au-dessus de 15 km/h, s'arrête après 3 min à l'arrêt</em></span></label>
-
-    <div class="db">
-      <div class="dbh"><b>Base radars</b><span id="dbDate">…</span></div>
-      <div class="dbl" id="dbList"></div>
-      <div class="btns"><button id="dbUp">Mettre à jour</button><button id="dbSet">Réglages</button></div>
-      <div class="info" id="dbMsg" hidden></div>
-      <div class="cfg" id="dbCfg" hidden>
-        <label for="repo">Dépôt GitHub</label>
-        <input id="repo" type="text" placeholder="utilisateur/depot" autocomplete="off" spellcheck="false">
-        <label for="tok">Jeton GitHub (Actions en écriture, ce dépôt seulement)</label>
-        <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off">
-        <button id="dbSave">Enregistrer</button>
-        <p>Le jeton reste dans ce navigateur. Sans jeton, le bouton ouvre GitHub pour lancer la mise à jour à la main.</p>
-      </div>
-    </div>
-    <div class="info" id="zst">Zones : en attente de ta position.</div>
-    <div class="info" id="gps">En attente du GPS du navigateur…</div>
-
-    <h2>Trajets enregistrés</h2>
-    <div class="trips" id="trips"></div>
-
-    <p class="note">Les trajets restent dans ce navigateur. Radars fixes d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL), enregistrés dans le dossier radars à côté de la page, sans les radars mobiles. Position exacte possible en Belgique, Espagne, Luxembourg, Italie, Portugal, Andorre et Monaco ; en France, zones de danger uniquement ; alertes coupées en Allemagne et en Suisse, où elles sont interdites au volant. Le GPS du navigateur Tesla varie selon les versions du logiciel : à tester dans la voiture.</p>
-  </aside>
-</div>
+  <p class="note">Les trajets restent dans ce navigateur. Radars fixes d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL), enregistrés dans le dossier radars à côté de la page, sans les radars mobiles. Position exacte possible en Belgique, Espagne, Luxembourg, Italie, Portugal, Andorre et Monaco ; en France, zones de danger uniquement ; alertes coupées en Allemagne et en Suisse, où elles sont interdites au volant. Le GPS du navigateur Tesla varie selon les versions du logiciel : à tester dans la voiture.</p>
+</aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -456,7 +474,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       const ways = (data.elements || []).filter(e => e.type === 'way' && Array.isArray(e.geometry) && e.geometry.length > 1);
       roads = ways.filter(e => e.tags && e.tags.highway).map(e => {
         const t = String(e.tags.highway);
-        return {t, k: String(e.tags.ref || e.tags.name || 'w' + e.id), w: RW[t] || 6, m: !!MAJOR[t], p: smooth(e.geometry.map(q => toM(q.lat, q.lon)))};
+        return {t, k: String(e.tags.ref || e.tags.name || 'w' + e.id), n: String(e.tags.name || ''), ref: String(e.tags.ref || ''), w: RW[t] || 6, m: !!MAJOR[t], p: smooth(e.geometry.map(q => toM(q.lat, q.lon)))};
       });
       if (withB || major) {
         buildings = ways.filter(e => e.tags && e.tags.building && e.geometry.length > 3).slice(0, 5000)
@@ -473,7 +491,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     if (!roadsAt || hav([roadsAt.lat, roadsAt.lng], [last.lat, last.lng]) > roadsAt.R * .45) fetchRoads(last.lat, last.lng, last.v);
   };
 
-  const roadKeyAt = (ll, maxD) => {
+  const roadAt = (ll, maxD) => {
     if (!O || !roads.length) return null;
     const q = toM(ll[0], ll[1]); let best = maxD, key = null;
     for (const r of roads) {
@@ -483,10 +501,41 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
         const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
         const d = Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
-        if (d < best) { best = d; key = r.k || null; }
+        if (d < best) { best = d; key = r; }
       }
     }
     return key;
+  };
+  const roadKeyAt = (ll, maxD) => { const r = roadAt(ll, maxD); return r ? r.k || null : null; };
+  // street name banner: from the roads already loaded, else OpenStreetMap's Nominatim (at most every 20 s)
+  let stShown = null, stPend = null, stCount = 0, stCity = '', stNom = '', nomAt = 0, nomPos = null, nomBusy = false;
+  const setStreet = (name, sub) => { $('#stName').textContent = name; $('#stSub').textContent = sub; };
+  const nominatim = async (lat, lng) => {
+    nomBusy = true; nomAt = Date.now(); nomPos = [lat, lng];
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=fr&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}`);
+      if (!r.ok) throw 0;
+      const d = await r.json(), a = d.address || {};
+      stCity = String(a.city || a.town || a.village || a.municipality || a.hamlet || '');
+      const road = String(a.road || a.pedestrian || a.footway || a.residential || '');
+      stNom = road;
+    } catch (e) {} finally { nomBusy = false; }
+  };
+  const updateStreet = () => {
+    if (!last) return;
+    const r = roadAt([last.lat, last.lng], 25);
+    const label = r ? (r.n || r.ref || '') : '';
+    if (label === stPend) stCount++; else { stPend = label; stCount = 1; }
+    if (label && (stCount >= 2 || !stShown) && label !== stShown) stShown = label;
+    if (!label && stCount >= 3) stShown = null;
+    const far = !nomPos || hav(nomPos, [last.lat, last.lng]) > 1500;
+    if (!nomBusy && Date.now() - nomAt > 20000 && (far || !stShown)) nominatim(last.lat, last.lng);
+    if (stShown) {
+      const rr = r && (r.n || r.ref) === stShown ? r : null;
+      const sub = [rr && rr.n && rr.ref ? rr.ref : '', stCity].filter(Boolean).join(' · ');
+      setStreet(stShown, sub || (sample ? 'Simulation' : ''));
+    } else if (stNom) setStreet(stNom, stCity);
+    else setStreet(roads.length ? 'Route sans nom' : 'Recherche de ta rue…', stCity);
   };
   // parts of the controlled road that lie inside the active zone
   const zoneRuns = z => {
@@ -928,7 +977,6 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       if (O && buildV !== seenB) { seenB = buildV; buildBuildings(); }
       if (O && cams !== seenCams) { seenCams = cams; buildCams(); }
       const P = poseAt(now);
-      $('#nogps').hidden = !!P;
       car3.visible = !!P;
       const m = eff(), on = $('#zon').checked;
       camG.visible = on && m === 'exact';
@@ -975,7 +1023,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
   const draw = () => {
     const show3d = view === '3d' && !viewing;
     if (GL) { GL.el.hidden = !show3d; cv.hidden = true; } else cv.hidden = !show3d;
-    if (!show3d || !GL) $('#nogps').hidden = true;
+    $('#nogps').hidden = !!last || !!viewing || !!simTimer;
     svg.style.visibility = show3d ? 'hidden' : '';
     $('#cmp').hidden = show3d || !!viewing;
     if (show3d) return;
@@ -1075,11 +1123,19 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
         <button class="del" aria-label="Supprimer ce trajet">×</button>
       </div>`).join('');
   };
+  const openDrawer = on => {
+    $('#drawer').hidden = !on; $('#scrim').hidden = !on; $('#gear').setAttribute('aria-expanded', on);
+    if (on) $('#close').focus(); else $('#gear').focus();
+  };
+  $('#gear').addEventListener('click', () => openDrawer(true));
+  $('#close').addEventListener('click', () => openDrawer(false));
+  $('#scrim').addEventListener('click', () => openDrawer(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#drawer').hidden) openDrawer(false); });
   $('#trips').addEventListener('click', e => {
     const item = e.target.closest('.trip'); if (!item) return;
     const id = +item.dataset.id;
     if (e.target.closest('.del')) { trips = trips.filter(t => t.id !== id); save(); if (viewing === id) viewing = null; }
-    else if (trips.some(t => t.id === id)) { viewing = id; $('#follow').hidden = false; }
+    else if (trips.some(t => t.id === id)) { viewing = id; $('#follow').hidden = false; openDrawer(false); }
     $('#follow').hidden = !viewing;
     list(); ui(); draw();
   });
@@ -1124,7 +1180,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       }
     }
     last = {lat, lng, t, v, h};
-    setPose(lat, lng, h); maybeFetchRoads();
+    setPose(lat, lng, h); maybeFetchRoads(); updateStreet();
     maybeFetch(); zoneTick(); gpsInfo(); ui(); if (!viewing) draw();
   };
   const gpsInfo = () => {
@@ -1135,20 +1191,35 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       + `dernier il y a <b>${ago} s</b> · ${fixes} points · ${roads.length} routes${roadsSample ? ' d\'exemple' : ''}`;
   };
 
-  if ('geolocation' in navigator) {
-    navigator.geolocation.watchPosition(p => {
-      gpsOk = true;
-      if (simTimer) return;
-      onFix(p.coords.latitude, p.coords.longitude, p.timestamp || Date.now(), p.coords.accuracy, p.coords.speed);
-    }, err => {
-      gpsOk = false;
-      const why = {1: 'L’accès à la position a été refusé.', 2: 'Position indisponible.', 3: 'Le GPS ne répond pas.'}[err.code] || 'Erreur GPS.';
-      if (!simTimer) $('#gps').textContent = why + ' Essaie la simulation pour voir le rendu.';
-      ui();
-    }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
-  } else {
-    $('#gps').textContent = 'Ce navigateur ne donne pas accès à la position.';
-  }
+  // --- position: a watch that can be restarted, and plain help when it fails
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let inFrame = false; try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+  let watchId = null;
+  const gpsHelp = code => {
+    let h;
+    if (inFrame) h = 'Dans cet aperçu, la position est bloquée. Ouvre la page publiée (son adresse github.io) directement dans le navigateur.';
+    else if (location.protocol !== 'https:' && !/^(localhost|127\.)/.test(location.hostname)) h = 'La position ne marche qu\u2019en https : ouvre l\u2019adresse en https://.';
+    else if (code === 1 && IOS) h = 'Position refusée. Sur l\u2019iPhone : Réglages › Confidentialité et sécurité › Service de localisation → activé, puis « Sites Safari » → « Lorsque l\u2019app est active » et « Position exacte » activée. Dans Safari, touche « aA » › Réglages du site web › Position → Autoriser. Recharge ensuite la page.';
+    else if (code === 1) h = 'Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur, puis recharge la page.';
+    else if (code === 2) h = 'Position introuvable. Vérifie que la localisation de l\u2019appareil est activée.';
+    else if (code === 3) h = 'Le GPS met du temps à répondre. Réessaie dans un instant, si possible à découvert.';
+    else h = 'Ce navigateur ne donne pas accès à la position.';
+    $('#ngH').textContent = h; $('#ngH').hidden = false;
+    $('#gps').textContent = h;
+  };
+  const onPos = p => { gpsOk = true; $('#ngH').hidden = true; if (simTimer) return; onFix(p.coords.latitude, p.coords.longitude, p.timestamp || Date.now(), p.coords.accuracy, p.coords.speed); };
+  const onErr = err => { gpsOk = false; if (!simTimer) gpsHelp(err.code); ui(); };
+  const startGps = () => {
+    if (!('geolocation' in navigator)) { gpsHelp(0); return; }
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 30000});
+  };
+  $('#locBtn').addEventListener('click', () => {
+    if (!('geolocation' in navigator)) { gpsHelp(0); return; }
+    $('#ngT').textContent = 'Recherche de ta position…';
+    navigator.geolocation.getCurrentPosition(p => { onPos(p); startGps(); }, e => { $('#ngT').textContent = 'La vue s\u2019affichera dès que ta position sera trouvée.'; onErr(e); }, {enableHighAccuracy: true, maximumAge: 0, timeout: 30000});
+  });
+  startGps();
 
   // --- simulation: a 10-minute drive played 10x faster, with example zones along it
   const simPath = from => {
@@ -1165,6 +1236,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     }
     return out;
   };
+  const SIMN = ['Rue des Lilas', 'Rue du Moulin', 'Chemin des Vignes', 'Rue de la Gare', 'Impasse des Prés', 'Rue Pasteur', 'Allée des Peupliers'];
   const sim = () => {
     if (simTimer) { clearInterval(simTimer); simTimer = null; sample = false; zones = []; cams = []; country = null; fetchAt = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; stop(); zoneTick(); return; }
     const from = last ? [last.lat, last.lng] : [45.764, 4.835];
@@ -1178,7 +1250,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     setOrigin(from[0], from[1]);
     roadsSample = true;
     const main = path.map(q => toM(q[0], q[1]));
-    roads = [{t: 'primary', k: 'sim-main', w: 10, m: true, p: smooth([toM(from[0], from[1])].concat(main), 1)}];
+    roads = [{t: 'primary', k: 'sim-main', n: 'Avenue des Tilleuls', ref: 'D 42', w: 10, m: true, p: smooth([toM(from[0], from[1])].concat(main), 1)}];
     buildings = [];
     for (let i = 8; i < path.length - 3; i += 3) {
       const a = path[i], b = path[i + 1], hd = bearing([a[0], a[1]], [b[0], b[1]]);
@@ -1199,7 +1271,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
       for (const side of Math.random() < .4 ? [90, -90] : [Math.random() < .5 ? 90 : -90]) {
         const len = 150 + Math.random() * 350, bend = (Math.random() - .5) * 30;
         const p1 = move([a[0], a[1]], len * .5, hd + side), p2 = move(p1, len * .5, hd + side + bend);
-        roads.push({t: 'residential', k: 'sim-' + i + '-' + side, w: 6, m: false, p: smooth([toM(a[0], a[1]), toM(p1[0], p1[1]), toM(p2[0], p2[1])])});
+        roads.push({t: 'residential', k: 'sim-' + i + '-' + side, n: SIMN[(i + (side > 0 ? 1 : 0)) % SIMN.length], ref: '', w: 6, m: false, p: smooth([toM(a[0], a[1]), toM(p1[0], p1[1]), toM(p2[0], p2[1])])});
       }
     }
     roadsV++;
@@ -1214,7 +1286,7 @@ h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif
     start(t, true);
   };
 
-  $('#sim').addEventListener('click', sim);
+  $('#sim').addEventListener('click', () => { sim(); if (simTimer) openDrawer(false); });
   // --- radar database update through the GitHub workflow
   const guessRepo = () => {
     const h = location.hostname;
