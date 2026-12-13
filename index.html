@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trajets</title>
+<meta name="claude:search" content="Page web de suivi de trajets pour le navigateur d'une voiture : une vue 3D réaliste façon GPS montre la voiture de dos sur les routes et entre les bâtiments environnants, avec la route empruntée tracée au sol grâce au GPS du navigateur, et prévient à l'approche des zones de danger ou des radars fixes, selon le mode choisi et le pays. Elle affiche la vitesse, la distance, la durée, et garde la liste des trajets. Un mode simulation permet de l'essayer sans rouler. Ressemble à un traceur GPS avec alertes de zones de danger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1114;--panel:#171b20;--row:#1f242a;--line:#262b32;--ink:#f2f4f6;--mute:#929ba5;--acc:#3f86ff;--ok:#36c27a;--bad:#e8251a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+.mapw{position:relative;min-height:0;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;background-color:#12161b;background-image:linear-gradient(#1a1f25 1px,transparent 1px),linear-gradient(90deg,#1a1f25 1px,transparent 1px);background-size:48px 48px}
+#v3d{position:absolute;inset:0;width:100%;height:100%;display:block;background:#10141a}
+#v3d[hidden],#gl[hidden],#nogps[hidden],#cmp[hidden]{display:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0b111b}
+#nogps{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:16px;pointer-events:none;z-index:3}
+.mb{position:absolute;z-index:5;left:14px;bottom:20px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 210px);min-height:48px;padding:8px 16px 8px 12px;border-radius:14px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);font-weight:600;font-size:15px}
+.mb svg{width:26px;height:26px;flex:none}
+.mb small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+#cmp{position:absolute;z-index:5;right:14px;bottom:84px;width:64px;height:72px;border-radius:14px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mute)}
+#cmp svg{width:34px;height:34px}
+#needle{transition:transform .3s}
+.vt{position:absolute;z-index:5;right:14px;bottom:20px;width:170px;background:rgba(23,27,32,.92);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#follow{position:absolute;z-index:5;right:14px;bottom:84px;min-height:48px;padding:0 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#follow[hidden],#alert[hidden]{display:none}
+#alert{position:absolute;z-index:6;top:16px;left:50%;transform:translateX(-50%);width:min(520px,calc(100% - 32px));display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:16px;background:#2a1513;border:2px solid var(--bad);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#alert.in{background:var(--bad)}
+#alert svg{width:44px;height:44px;flex:none}
+#alert b{display:block;font:700 26px/1.1 "Inter Tight",sans-serif}
+#alert span{font-size:16px;color:#ffd0cc}
+#alert.in span{color:#fff}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:26px}
+.pill{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:#262b32;color:var(--mute);white-space:nowrap}
+.pill.ok{background:rgba(54,194,122,.15);color:var(--ok)}
+.pill.bad,.pill.rec{background:rgba(232,37,26,.16);color:#ff7a70}
+.speed{display:flex;align-items:baseline;gap:8px}
+.speed .big{font-size:68px}
+.speed span:not(.big){color:var(--mute);font-weight:600}
+.what{font-size:13px;color:var(--mute);margin-top:-8px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stats div{background:var(--row);border-radius:12px;padding:9px 12px}
+.stats b{display:block;font:700 21px "Inter Tight",sans-serif;white-space:nowrap}
+.stats span{font-size:13px;color:var(--mute)}
+.btns{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+.btns button{min-height:52px;border-radius:12px;font:700 16px "Inter Tight",sans-serif;padding:0 10px}
+#rec{background:var(--ink);color:#0e1114}
+#rec.on{background:var(--bad);color:#fff}
+#sim{border:1px solid var(--line)}
+#sim.on{border-color:var(--acc);color:#8db6ff}
+.sw{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.sw input{appearance:none;width:46px;height:28px;border-radius:99px;background:#39414b;position:relative;flex:none;margin:0;cursor:pointer;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#cfd5dc;transition:transform .2s}
+.sw input:checked{background:var(--acc)}
+.sw input:checked::after{transform:translateX(18px);background:#fff}
+.sw em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+.seg{display:flex;background:var(--row);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:44px;border-radius:9px;color:var(--mute);font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:#39414b;color:var(--ink)}
+.db{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
+.dbh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.dbh span,.dbl{font-size:13px;color:var(--mute)}
+.dbl b{color:var(--ink);font-weight:600}
+#dbUp,#dbSet,#dbSave{border:1px solid var(--line);min-height:46px;font-size:15px}
+#dbUp{background:var(--row)}
+.cfg{display:flex;flex-direction:column;gap:6px}
+.cfg[hidden]{display:none}
+.cfg label{font-size:13px;color:var(--mute)}
+.cfg input{font:16px Inter,sans-serif;color:var(--ink);background:var(--row);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+.cfg p{font-size:12.5px;color:var(--mute);margin:0}
+.info a{color:#8db6ff}
+.info{font-size:13px;color:var(--mute);background:var(--row);border-radius:12px;padding:10px 12px}
+.info b{color:var(--ink);font-weight:600}
+h2{font-size:15px;font-weight:600;color:var(--mute);font-family:Inter,sans-serif}
+.trips{display:flex;flex-direction:column;gap:6px}
+.trip{display:flex;align-items:center;gap:6px;border-radius:12px;background:var(--row);border:1px solid transparent}
+.trip.sel{border-color:var(--acc)}
+.trip .open{flex:1;text-align:left;padding:10px 12px;min-height:56px;display:flex;flex-direction:column;line-height:1.3}
+.trip .open b{font-weight:600}
+.trip .open span{font-size:13px;color:var(--mute)}
+.trip .del{width:44px;height:44px;border-radius:10px;color:var(--mute);font-size:20px;flex:none;margin-right:4px}
+.empty{font-size:14px;color:var(--mute);margin:0}
+.note{font-size:12.5px;color:var(--mute);margin:auto 0 0}
+@media(max-width:820px){
+  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto}
+  aside{border-left:0;border-top:1px solid var(--line)}
+}
+@media(prefers-reduced-motion:reduce){.sw input,.sw input::after,#needle{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mapw">
+    <svg id="map" role="img" aria-label="Tracé de la route empruntée et zones de danger"></svg>
+    <div id="alert" role="alert" hidden>
+      <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 L41 38 H3 Z" fill="#fff"/><path d="M22 4 L41 38 H3 Z" fill="none" stroke="#e8251a" stroke-width="3" stroke-linejoin="round"/><rect x="20" y="15" width="4" height="12" rx="2" fill="#e8251a"/><circle cx="22" cy="32" r="2.4" fill="#e8251a"/></svg>
+      <div><b id="aT">Zone de danger</b><span id="aS">dans 600 m</span></div>
+    </div>
+    <canvas id="v3d" hidden aria-label="Vue 3D de la route"></canvas>
+    <canvas id="gl" hidden aria-label="Vue 3D de la route"></canvas>
+    <div id="nogps" hidden>La route s’affichera ici dès que le GPS répond</div>
+    <div id="mb" class="mb"><span id="mbI"></span><span id="mbT">Pays : en attente de ta position</span></div>
+    <button id="cmp" hidden aria-label="Orientation de la carte"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="needle"><path d="M0,-15 L6,2 L-6,2 Z" fill="#e8251a"/><path d="M0,15 L6,2 L-6,2 Z" fill="#c9d0d8"/></g></svg><span id="cmpT">Nord</span></button>
+    <button id="follow" hidden>Revenir au direct</button>
+    <div class="seg vt" id="vt" role="group" aria-label="Vue">
+      <button data-v="3d" aria-pressed="true">3D</button>
+      <button data-v="2d" aria-pressed="false">Dessus</button>
+    </div>
+  </div>
+
+  <aside>
+    <div class="hd"><h1>Trajets</h1><span class="pill" id="pill">GPS…</span></div>
+
+    <div class="speed"><span class="big" id="spd">0</span><span>km/h</span></div>
+    <div class="what" id="what">Pas de trajet en cours</div>
+
+    <div class="stats">
+      <div><b id="sDist">0,0 km</b><span>distance</span></div>
+      <div><b id="sDur">0 min</b><span>durée</span></div>
+      <div><b id="sAvg">–</b><span>moyenne</span></div>
+      <div><b id="sMax">–</b><span>vitesse max</span></div>
+    </div>
+
+    <div class="btns">
+      <button id="rec">Démarrer</button>
+      <button id="sim">Simuler un trajet</button>
+    </div>
+
+    <label class="sw"><input type="checkbox" id="zon" checked><span><b>Alertes radars</b><em>Zone de danger ou position exacte, selon ton choix et le pays</em></span></label>
+    <div class="seg" id="mode" role="group" aria-label="Mode d'alerte">
+      <button data-m="zone" aria-pressed="true">Zones de danger</button>
+      <button data-m="exact" aria-pressed="false">Position radar</button>
+    </div>
+    <label class="sw"><input type="checkbox" id="snd" checked><span><b>Son</b><em>Bip à l'approche d'une zone ou d'un radar</em></span></label>
+    <label class="sw"><input type="checkbox" id="auto" checked><span><b>Enregistrement automatique</b><em>Démarre au-dessus de 15 km/h, s'arrête après 3 min à l'arrêt</em></span></label>
+
+    <div class="db">
+      <div class="dbh"><b>Base radars</b><span id="dbDate">…</span></div>
+      <div class="dbl" id="dbList"></div>
+      <div class="btns"><button id="dbUp">Mettre à jour</button><button id="dbSet">Réglages</button></div>
+      <div class="info" id="dbMsg" hidden></div>
+      <div class="cfg" id="dbCfg" hidden>
+        <label for="repo">Dépôt GitHub</label>
+        <input id="repo" type="text" placeholder="utilisateur/depot" autocomplete="off" spellcheck="false">
+        <label for="tok">Jeton GitHub (Actions en écriture, ce dépôt seulement)</label>
+        <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off">
+        <button id="dbSave">Enregistrer</button>
+        <p>Le jeton reste dans ce navigateur. Sans jeton, le bouton ouvre GitHub pour lancer la mise à jour à la main.</p>
+      </div>
+    </div>
+    <div class="info" id="zst">Zones : en attente de ta position.</div>
+    <div class="info" id="gps">En attente du GPS du navigateur…</div>
+
+    <h2>Trajets enregistrés</h2>
+    <div class="trips" id="trips"></div>
+
+    <p class="note">Les trajets restent dans ce navigateur. Radars fixes d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL), enregistrés dans le dossier radars à côté de la page, sans les radars mobiles. Position exacte possible en Belgique, Espagne, Luxembourg, Italie, Portugal, Andorre et Monaco ; en France, zones de danger uniquement ; alertes coupées en Allemagne et en Suisse, où elles sont interdites au volant. Le GPS du navigateur Tesla varie selon les versions du logiciel : à tester dans la voiture.</p>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const KEY = 'trajets.v1';
+  const R = 6371000, rad = x => x * Math.PI / 180, deg = x => x * 180 / Math.PI;
+  const hav = (a, b) => {
+    const dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  const bearing = (a, b) => {
+    const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+    const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+    return (deg(Math.atan2(y, x)) + 360) % 360;
+  };
+  const move = (p, dist, brg) => [p[0] + dist * Math.cos(rad(brg)) / 111320, p[1] + dist * Math.sin(rad(brg)) / (111320 * Math.cos(rad(p[0])))];
+  const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
+  const dur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
+  const kmh = v => Math.round(v) + ' km/h';
+  const when = ts => new Date(ts).toLocaleString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+
+  // --- saved settings and trips
+  const get = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  let trips = []; try { trips = JSON.parse(get(KEY, '[]')) || []; } catch (e) { trips = []; }
+  const save = () => { for (;;) { try { localStorage.setItem(KEY, JSON.stringify(trips)); return; } catch (e) { if (trips.length <= 1) return; trips.pop(); } } };
+  for (const id of ['zon', 'snd', 'auto']) {
+    const el = $('#' + id);
+    el.checked = get(KEY + '.' + id, '1') === '1';
+    el.addEventListener('change', () => { put(KEY + '.' + id, el.checked ? '1' : '0'); zoneTick(); draw(); });
+  }
+
+  // --- sound (unlocked by the first tap, as browsers require)
+  let ac = null;
+  document.addEventListener('pointerdown', () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }, {once: true});
+  const beep = n => {
+    if (!ac || !$('#snd').checked) return;
+    for (let i = 0; i < n; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + i * .22;
+      o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.25, t0 + .02); g.gain.linearRampToValueAtTime(0, t0 + .16);
+      o.start(t0); o.stop(t0 + .18);
+    }
+  };
+
+  // --- state
+  let rec = null, last = null, viewing = null, simTimer = null;
+  let fast = 0, still = null, fixes = 0, gap = null, lastAcc = null, gpsOk = false;
+
+  // --- danger zones
+  // A zone is a disc around the camera, shifted at random so the camera's exact spot can't be read from it.
+  // Only the disc is kept; the camera's own position is dropped as soon as the zone is made.
+  const COUNTRIES = {FR: 'France', BE: 'Belgique', LU: 'Luxembourg', ES: 'Espagne', IT: 'Italie', PT: 'Portugal', AD: 'Andorre', MC: 'Monaco', DE: 'Allemagne', CH: 'Suisse'};
+  const BANNED = {DE: 1, CH: 1};
+  const EXACT_OK = {BE: 1, ES: 1, LU: 1, IT: 1, PT: 1, AD: 1, MC: 1};
+  let mode = get(KEY + '.mode', 'zone') === 'exact' ? 'exact' : 'zone';
+  let cams = [], simCams = [], stage = {};
+  const eff = () => !country ? null : (BANNED[country] || !COUNTRIES[country]) ? 'off' : (mode === 'exact' && EXACT_OK[country]) ? 'exact' : 'zone';
+  const applySample = () => {
+    zones = []; cams = [];
+    if (eff() === 'exact') cams = simCams.map(c => Object.assign({}, c));
+    else if (eff() === 'zone') zones = simCams.map(c => makeZone(c.id, [c.lat, c.lng], c.ms));
+  };
+  let zones = [], country = null, sample = false, fetchAt = null, fetching = false, failUntil = 0;
+  let alertId = null, alertIn = false, prevD = {}, activeZone = null;
+  const rng = seed => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const makeZone = (id, cam, maxspeed) => {
+    const len = maxspeed >= 110 ? 4000 : maxspeed && maxspeed <= 50 ? 300 : 2000;
+    const r = len / 2, rnd = rng(Number(id) % 4294967296 || 7);
+    const c = move(cam, rnd() * r * .7, rnd() * 360);
+    return {id: String(id), lat: c[0], lng: c[1], r, cam: cam, key: null, keyV: -1};
+  };
+
+  const ICON = {
+    exact: '<svg viewBox="0 0 26 26"><rect x="3" y="6" width="20" height="15" rx="4" fill="#e8251a"/><circle cx="13" cy="13.5" r="4.2" fill="#fff"/><circle cx="13" cy="13.5" r="1.9" fill="#e8251a"/></svg>',
+    zone: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="rgba(232,37,26,.2)" stroke="#e8251a" stroke-width="2.2" stroke-dasharray="4 3"/></svg>',
+    off: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#929ba5" stroke-width="2.2"/><path d="M6 20 L20 6" stroke="#929ba5" stroke-width="2.2"/></svg>',
+    wait: '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="#929ba5" stroke-width="2.2" stroke-dasharray="2 4"/></svg>'
+  };
+  const badge = () => {
+    const m = eff(), name = COUNTRIES[country];
+    let ic = 'wait', t = 'Pays : en attente de ta position', sub = '';
+    if (!$('#zon').checked) { ic = 'off'; t = 'Alertes radars désactivées'; }
+    else if (m === 'exact') { ic = 'exact'; t = `${name} : position exacte des radars`; }
+    else if (m === 'zone') { ic = 'zone'; t = `${name} : zones de danger`; if (mode === 'exact') sub = 'Position exacte interdite dans ce pays'; }
+    else if (m === 'off') { ic = 'off'; t = name ? `${name} : alertes radars coupées` : 'Pays non pris en charge : alertes coupées'; sub = name ? 'Interdites au volant dans ce pays' : ''; }
+    $('#mbI').innerHTML = ICON[ic];
+    $('#mbT').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : '');
+  };
+  const zoneMsg = () => {
+    badge();
+    const el = $('#zst');
+    if (!$('#zon').checked) { el.textContent = 'Alertes radars désactivées.'; return; }
+    const m = eff(), name = COUNTRIES[country];
+    if (m === 'off') { el.innerHTML = name ? `<b>${name}</b> : alertes coupées, interdites au volant.` : 'Pays non pris en charge : alertes coupées.'; return; }
+    const fr = mode === 'exact' && m === 'zone' ? ` · position exacte interdite en ${name}, zones utilisées` : '';
+    const what = m === 'exact' ? `${cams.length} radars` : `${zones.length} zones`;
+    if (sample) { el.innerHTML = `<b>${what} d'exemple</b> · simulation en ${name}${fr}`; return; }
+    if (fetching) { el.textContent = 'Radars : chargement depuis OpenStreetMap…'; return; }
+    const from = src === 'file' ? ' · base radars' : src === 'live' ? ' · OpenStreetMap en direct' : '';
+    if (country) { el.innerHTML = `<b>${what}</b> dans un rayon de 25 km · ${name}${m === 'exact' ? ' · position exacte' : ''}${from}${fr}`; return; }
+    if (failUntil) { el.textContent = 'Radars indisponibles : OpenStreetMap ne répond pas. Nouvel essai dans une minute.'; return; }
+    el.textContent = 'Radars : en attente de ta position.';
+  };
+
+  // radar files published next to the page (radars/XX.json), filled by the GitHub workflow
+  const DB = {index: null, files: {}};
+  let src = null;
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', year: 'numeric'}) : ''; };
+  const loadIndex = async () => {
+    try { const r = await fetch('radars/index.json', {cache: 'no-store'}); if (!r.ok) throw 0; DB.index = await r.json(); }
+    catch (e) { DB.index = null; }
+    dbUi();
+  };
+  const loadCountry = async cc => {
+    if (DB.files[cc] !== undefined) return DB.files[cc];
+    const known = DB.index && DB.index.countries && DB.index.countries[cc];
+    if (!known) return (DB.files[cc] = null);
+    try {
+      const r = await fetch('radars/' + cc + '.json', {cache: 'no-store'}); if (!r.ok) throw 0;
+      const d = await r.json();
+      DB.files[cc] = Array.isArray(d.cameras) ? d.cameras.filter(c => Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') : null;
+    } catch (e) { DB.files[cc] = null; }
+    return DB.files[cc];
+  };
+  const dbUi = () => {
+    const c = DB.index && DB.index.countries ? DB.index.countries : {};
+    const keys = Object.keys(c).filter(k => COUNTRIES[k] && !BANNED[k]);
+    $('#dbDate').textContent = DB.index && DB.index.updated ? 'mise à jour le ' + day(DB.index.updated) : '';
+    $('#dbList').innerHTML = keys.length
+      ? keys.map(k => `${esc(COUNTRIES[k])} <b>${Number(c[k].count || 0).toLocaleString('fr-FR')}</b>`).join(' · ')
+      : 'Aucun fichier radar pour l’instant. Une fois la page sur GitHub, lance une mise à jour.';
+  };
+  const overpass = async q => {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}});
+    if (!res.ok) throw new Error(res.status);
+    return (await res.json()).elements || [];
+  };
+  const fetchZones = async (lat, lng) => {
+    fetching = true; zoneMsg();
+    const L = lat.toFixed(5), G = lng.toFixed(5);
+    try {
+      const els = await overpass(`[out:json][timeout:25];is_in(${L},${G})->.a;area.a["admin_level"="2"]->.c;.c out tags;`);
+      const area = els.find(e => e.type === 'area' && e.tags && (e.tags['ISO3166-1'] || e.tags['ISO3166-1:alpha2']));
+      country = area ? String(area.tags['ISO3166-1'] || area.tags['ISO3166-1:alpha2']).toUpperCase().slice(0, 2) : null;
+      if (sample) return;
+      const m = eff();
+      let list = [];
+      if (m === 'zone' || m === 'exact') {
+        const file = await loadCountry(country);
+        if (file) {
+          list = file.filter(c => hav([lat, lng], [c[0], c[1]]) < 25000)
+            .map(c => ({id: String(c[3] !== undefined ? c[3] : c[0] + ',' + c[1]), lat: c[0], lng: c[1], ms: Number(c[2]) || 0}));
+          src = 'file';
+        } else {
+          const nodes = (await overpass(`[out:json][timeout:25];node["highway"="speed_camera"](around:25000,${L},${G});out body;`))
+            .filter(e => e.type === 'node' && typeof e.lat === 'number');
+          list = nodes.map(e => ({id: String(e.id), lat: e.lat, lng: e.lon, ms: parseInt((e.tags || {}).maxspeed, 10) || 0}));
+          src = 'live';
+        }
+      }
+      zones = m === 'zone' ? list.map(c => makeZone(c.id, [c.lat, c.lng], c.ms)) : [];
+      cams = m === 'exact' ? list : [];
+      prevD = {}; stage = {};
+      fetchAt = [lat, lng]; failUntil = 0;
+    } catch (e) {
+      failUntil = Date.now() + 60000;
+    } finally {
+      fetching = false; zoneMsg(); zoneTick(); draw();
+    }
+  };
+  const maybeFetch = () => {
+    if (!last || sample || fetching || !$('#zon').checked || Date.now() < failUntil) return;
+    if (!fetchAt || hav(fetchAt, [last.lat, last.lng]) > 8000) fetchZones(last.lat, last.lng);
+  };
+
+  const showAlert = (t, s, inside) => {
+    const a = $('#alert');
+    a.hidden = false; a.classList.toggle('in', inside);
+    $('#aT').textContent = t; $('#aS').textContent = s;
+  };
+  const angle = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const zoneTick = () => {
+    const m = eff();
+    const hide = () => { $('#alert').hidden = true; alertId = null; alertIn = false; activeZone = null; };
+    if (!$('#zon').checked || !last || m === 'off' || m === null) { hide(); zoneMsg(); return; }
+    const p = [last.lat, last.lng];
+    if (m === 'exact') {
+      const look = Math.max(500, last.v / 3.6 * 30);
+      let best = null;
+      for (const c of cams) {
+        const d = hav(p, [c.lat, c.lng]);
+        const closing = prevD[c.id] !== undefined && d < prevD[c.id] - 1;
+        prevD[c.id] = d;
+        const front = last.h === null || last.h === undefined || angle(bearing(p, [c.lat, c.lng]), last.h) < 60 || d < 60;
+        if (d < look && closing && front && (!best || d < best.d)) best = {c, d};
+      }
+      if (!best) { hide(); zoneMsg(); return; }
+      const st = best.d < 200 ? 2 : 1;
+      if ((stage[best.c.id] || 0) < st) { beep(st === 2 ? 2 : 1); stage[best.c.id] = st; }
+      alertId = best.c.id; alertIn = best.d < 200;
+      showAlert('Radar fixe' + (best.c.ms ? ' · ' + best.c.ms + ' km/h' : ''), best.d < 80 ? 'maintenant' : 'dans ' + Math.max(50, Math.round(best.d / 50) * 50) + ' m', alertIn);
+      zoneMsg(); return;
+    }
+    if (!zones.length) { activeZone = null; hide(); zoneMsg(); return; }
+    const look = Math.max(400, last.v / 3.6 * 25);
+    const carKey = roadKeyAt(p, 20);
+    let inside = null, ahead = null, best = Infinity;
+    for (const z of zones) {
+      if (z.keyV !== roadsV && roads.length && hav(p, [z.lat, z.lng]) < z.r + 1500) { z.key = roadKeyAt(z.cam, 35); z.keyV = roadsV; }
+      const d = hav(p, [z.lat, z.lng]) - z.r;
+      const closing = prevD[z.id] !== undefined && d < prevD[z.id] - 1;
+      prevD[z.id] = d;
+      const same = !z.key || !carKey || carKey === z.key;
+      if (!same) continue;
+      if (d <= 0) { if (!inside || d < inside.d) inside = {z, d}; }
+      else if (d < look && closing && d < best) { best = d; ahead = z; }
+    }
+    activeZone = inside ? inside.z : null;
+    if (inside) {
+      if (alertId !== inside.z.id || !alertIn) beep(3);
+      alertId = inside.z.id; alertIn = true;
+      showAlert('Zone de danger', 'Reste vigilant, respecte la limitation', true);
+    } else if (ahead) {
+      if (alertId !== ahead.id) beep(1);
+      alertId = ahead.id; alertIn = false;
+      showAlert('Zone de danger', 'dans ' + Math.max(100, Math.round(best / 100) * 100) + ' m', false);
+    } else hide();
+    zoneMsg();
+  };
+
+  // --- 3D view: roads from OpenStreetMap, seen from behind the car
+  const cv = $('#v3d'), g = cv.getContext('2d');
+  let view = get(KEY + '.view', '3d') === '2d' ? '2d' : '3d';
+  let northUp = get(KEY + '.north', '1') === '1';
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let O = null, kx = 0;
+  const setOrigin = (lat, lng) => { if (!O) { O = [lat, lng]; kx = Math.cos(rad(lat)) * 111320; } };
+  const toM = (lat, lng) => [(lng - O[1]) * kx, (lat - O[0]) * 111320];
+  const RW = {motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, unclassified: 6.5, residential: 6, living_street: 5, motorway_link: 6.5, trunk_link: 6.5, primary_link: 6, secondary_link: 6, tertiary_link: 6};
+  const MAJOR = {motorway: 1, trunk: 1, primary: 1, motorway_link: 1, trunk_link: 1, primary_link: 1};
+  let roads = [], roadsAt = null, roadsBusy = false, roadsFail = 0, roadsSample = false;
+  let buildings = [], roadsV = 0, buildV = 0;
+  // Chaikin smoothing: every bend gets several extra points, so curves stay round up close
+  const smooth = (p, it = 3) => {
+    let a = p;
+    for (let k = 0; k < it && a.length > 2; k++) {
+      const o = [a[0]];
+      for (let i = 0; i < a.length - 1; i++) {
+        const P = a[i], Q = a[i + 1];
+        if (Math.hypot(Q[0] - P[0], Q[1] - P[1]) < .5) continue;
+        o.push([P[0] * .75 + Q[0] * .25, P[1] * .75 + Q[1] * .25], [P[0] * .25 + Q[0] * .75, P[1] * .25 + Q[1] * .75]);
+      }
+      o.push(a[a.length - 1]); a = o;
+    }
+    return a;
+  };
+  const SMALL = {house: 1, detached: 1, garage: 1, garages: 1, shed: 1, bungalow: 1, semidetached_house: 1, terrace: 1, hut: 1, carport: 1};
+  const bHeight = t => {
+    const h = parseFloat(t.height); if (h > 0 && h < 400) return h;
+    const l = parseFloat(t['building:levels']); if (l > 0 && l < 120) return l * 3.1 + 1.5;
+    return SMALL[t.building] ? 6 : 10;
+  };
+  const fetchRoads = async (lat, lng, v) => {
+    roadsBusy = true;
+    const major = v > 80, R = major ? 3000 : 1300;
+    const types = Object.keys(major ? MAJOR : RW).join('|');
+    const L = lat.toFixed(5), G = lng.toFixed(5), withB = !!GL && !major;
+    const q = `[out:json][timeout:25];(way["highway"~"^(${types})$"](around:${R},${L},${G});${withB ? `way["building"](around:700,${L},${G});` : ''});out geom;`;
+    try {
+      const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}});
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      if (roadsSample) return;
+      const ways = (data.elements || []).filter(e => e.type === 'way' && Array.isArray(e.geometry) && e.geometry.length > 1);
+      roads = ways.filter(e => e.tags && e.tags.highway).map(e => {
+        const t = String(e.tags.highway);
+        return {t, k: String(e.tags.ref || e.tags.name || 'w' + e.id), w: RW[t] || 6, m: !!MAJOR[t], p: smooth(e.geometry.map(q => toM(q.lat, q.lon)))};
+      });
+      if (withB || major) {
+        buildings = ways.filter(e => e.tags && e.tags.building && e.geometry.length > 3).slice(0, 5000)
+          .map(e => ({h: bHeight(e.tags), p: e.geometry.map(q => toM(q.lat, q.lon))}));
+        buildV++;
+      }
+      roadsV++;
+      roadsAt = {lat, lng, R}; roadsFail = 0;
+    } catch (e) { roadsFail = Date.now() + 30000; }
+    finally { roadsBusy = false; }
+  };
+  const maybeFetchRoads = () => {
+    if (!last || roadsSample || roadsBusy || Date.now() < roadsFail) return;
+    if (!roadsAt || hav([roadsAt.lat, roadsAt.lng], [last.lat, last.lng]) > roadsAt.R * .45) fetchRoads(last.lat, last.lng, last.v);
+  };
+
+  const roadKeyAt = (ll, maxD) => {
+    if (!O || !roads.length) return null;
+    const q = toM(ll[0], ll[1]); let best = maxD, key = null;
+    for (const r of roads) {
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        if (Math.abs(a[0] - q[0]) > 400 && Math.abs(b[0] - q[0]) > 400) continue;
+        const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
+        const d = Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
+        if (d < best) { best = d; key = r.k || null; }
+      }
+    }
+    return key;
+  };
+  // parts of the controlled road that lie inside the active zone
+  const zoneRuns = z => {
+    if (!z || !O) return [];
+    const c = toM(z.lat, z.lng), out = [];
+    for (const r of roads) {
+      if (!z.key || r.k !== z.key) continue;
+      let cur = [];
+      for (const q of r.p) {
+        if (Math.hypot(q[0] - c[0], q[1] - c[1]) <= z.r) cur.push(q);
+        else { if (cur.length > 1) out.push({w: r.w, p: cur}); cur = []; }
+      }
+      if (cur.length > 1) out.push({w: r.w, p: cur});
+    }
+    return out;
+  };
+
+  // smooth movement between two GPS points
+  let pFrom = null, pTo = null, pT0 = 0, pDur = 1000, lastFixPerf = 0;
+  const poseAt = now => {
+    if (!pTo) return null;
+    if (RM || !pFrom) return pTo;
+    const k = Math.min(1, (now - pT0) / pDur), dh = ((pTo.h - pFrom.h + 540) % 360) - 180;
+    return {x: pFrom.x + (pTo.x - pFrom.x) * k, y: pFrom.y + (pTo.y - pFrom.y) * k, h: (pFrom.h + dh * k + 360) % 360};
+  };
+  const setPose = (lat, lng, h) => {
+    setOrigin(lat, lng);
+    const now = performance.now(), m = toM(lat, lng);
+    const hh = h === null || h === undefined ? (pTo ? pTo.h : 0) : h;
+    pFrom = pTo ? poseAt(now) : null;
+    pTo = {x: m[0], y: m[1], h: hh};
+    pDur = Math.max(80, Math.min(2000, lastFixPerf ? now - lastFixPerf : 1000));
+    pT0 = now; lastFixPerf = now;
+  };
+
+  const BG = [16, 20, 26];
+  const mix = (c, f) => `rgb(${c.map((v, i) => Math.round(v + (BG[i] - v) * f)).join(',')})`;
+  const render3d = now => {
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const th = .27, camH = 9.5, back = 19, F = Math.min(W, H * 1.4) * .9, H0 = H * .63;
+    const sT = Math.sin(th), cT = Math.cos(th), hor = H0 - F * Math.tan(th);
+    let gr = g.createLinearGradient(0, 0, 0, Math.max(1, hor));
+    gr.addColorStop(0, '#07090c'); gr.addColorStop(1, '#18202a');
+    g.fillStyle = gr; g.fillRect(0, 0, W, Math.max(0, hor));
+    gr = g.createLinearGradient(0, Math.max(0, hor), 0, H);
+    gr.addColorStop(0, '#141920'); gr.addColorStop(1, '#10141a');
+    g.fillStyle = gr; g.fillRect(0, Math.max(0, hor), W, H);
+    const P = poseAt(now);
+    if (!P) {
+      g.fillStyle = '#929ba5'; g.font = '16px Inter, sans-serif'; g.textAlign = 'center';
+      g.fillText('La route s’affichera ici dès que le GPS répond', W / 2, H / 2); return;
+    }
+    const sh = Math.sin(rad(P.h)), ch = Math.cos(rad(P.h));
+    const car = (x, y) => { const dx = x - P.x, dy = y - P.y; return [dx * ch - dy * sh, dx * sh + dy * ch]; };
+    const pr = (X, Y, Z) => { const z = -(Y - camH) * sT + (Z + back) * cT, yc = (Y - camH) * cT + (Z + back) * sT; return [W / 2 + F * X / z, H0 - F * yc / z, z]; };
+    const zMin = (3 - camH * sT) / cT - back;
+    const clip = poly => {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length], ia = a[1] >= zMin, ib = b[1] >= zMin;
+        if (ia) out.push(a);
+        if (ia !== ib) { const t = (zMin - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, zMin]); }
+      }
+      return out;
+    };
+    const sub = poly => { const c = clip(poly); if (c.length < 3) return false; c.forEach((q, i) => { const s2 = pr(q[0], 0, q[1]); i ? g.lineTo(s2[0], s2[1]) : g.moveTo(s2[0], s2[1]); }); g.closePath(); return true; };
+    const path = poly => { const c = clip(poly); if (c.length < 3) return false; g.beginPath(); c.forEach((q, i) => { const s2 = pr(q[0], 0, q[1]); i ? g.lineTo(s2[0], s2[1]) : g.moveTo(s2[0], s2[1]); }); g.closePath(); return true; };
+    const quad = (a, b, w) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, e = w / 2;
+      const a2 = [a[0] - ux * e, a[1] - uz * e], b2 = [b[0] + ux * e, b[1] + uz * e], nx = -uz * e, nz = ux * e;
+      return [[a2[0] + nx, a2[1] + nz], [b2[0] + nx, b2[1] + nz], [b2[0] - nx, b2[1] - nz], [a2[0] - nx, a2[1] - nz]];
+    };
+    const far = 1800;
+    // ground grid, fixed to the world so it slides as you drive
+    g.strokeStyle = 'rgba(255,255,255,.045)'; g.lineWidth = 1;
+    for (let k = -16; k <= 16; k++) {
+      for (const dir of [0, 1]) {
+        const base = dir ? Math.round(P.y / 100) * 100 + k * 100 : Math.round(P.x / 100) * 100 + k * 100;
+        const A = dir ? car(P.x - 1600, base) : car(base, P.y - 1600), B = dir ? car(P.x + 1600, base) : car(base, P.y + 1600);
+        const c = clip([A, B, B]); if (c.length < 2) continue;
+        const s1 = pr(c[0][0], 0, c[0][1]), s2 = pr(c[1][0], 0, c[1][1]);
+        g.beginPath(); g.moveTo(s1[0], s1[1]); g.lineTo(s2[0], s2[1]); g.stroke();
+      }
+    }
+    // a road or a trace becomes one continuous ribbon with mitred bends
+    const ribbon = (raw, w) => {
+      const pts = raw.filter((q, i) => !i || Math.hypot(q[0] - raw[i - 1][0], q[1] - raw[i - 1][1]) > .4);
+      const n = pts.length; if (n < 2) return null;
+      const L = [], Rr = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+        let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+        let k = 1;
+        if (i > 0 && i < n - 1) {
+          const sx = pts[i + 1][0] - pts[i][0], sz = pts[i + 1][1] - pts[i][1], sl = Math.hypot(sx, sz) || 1;
+          k = 1 / Math.max(.5, (-tz) * (-sz / sl) + tx * (sx / sl));
+        }
+        const nx = -tz * w / 2 * k, nz = tx * w / 2 * k, q = pts[i];
+        L.push([q[0] + nx, q[1] + nz]); Rr.push([q[0] - nx, q[1] - nz]);
+      }
+      return L.concat(Rr.reverse());
+    };
+    const runs = (pts, lim) => {
+      const out = []; let cur = [];
+      for (const q of pts) {
+        if (Math.hypot(q[0], q[1]) <= lim) cur.push(q);
+        else { if (cur.length) { cur.push(q); out.push(cur); } cur = []; }
+      }
+      if (cur.length > 1) out.push(cur);
+      return out;
+    };
+    for (const major of [false, true]) {
+      g.beginPath();
+      for (const r of roads) {
+        if (r.m !== major) continue;
+        const cp = r.p.map(q => car(q[0], q[1]));
+        for (const run of runs(cp, far)) { const poly = ribbon(run, r.w); if (poly) sub(poly); }
+      }
+      g.fillStyle = major ? '#3c4552' : '#2f3741'; g.fill('nonzero');
+    }
+    const m = eff(), alertsOn = $('#zon').checked;
+    // danger zones on the ground
+    if (alertsOn && m === 'zone' && activeZone) {
+      g.beginPath();
+      for (const run of zoneRuns(activeZone)) { const poly = ribbon(run.p.map(q => car(q[0], q[1])), run.w + .4); if (poly) sub(poly); }
+      g.fillStyle = 'rgba(232,37,26,.6)'; g.fill('nonzero');
+    }
+    // distance fog: the ground fades smoothly into the horizon
+    const y600 = pr(0, 0, 650)[1], hz = Math.max(0, hor);
+    if (y600 > hz) { const fg = g.createLinearGradient(0, hz, 0, y600); fg.addColorStop(0, 'rgba(20,25,32,1)'); fg.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = fg; g.fillRect(0, hz, W, y600 - hz); }
+    // fixed cameras standing by the road
+    if (alertsOn && m === 'exact') {
+      const list = cams.map(c => { const w = toM(c.lat, c.lng), q = car(w[0], w[1]); return {c, X: q[0], Z: q[1], d: Math.hypot(q[0], q[1])}; })
+        .filter(o => o.Z > zMin + 2 && o.d < 1800).sort((a, b) => b.d - a.d);
+      for (const o of list) {
+        const on = o.c.id === alertId;
+        if (on && path(Array.from({length: 24}, (_, i) => [o.X + Math.cos(i / 24 * 6.283) * 7, o.Z + Math.sin(i / 24 * 6.283) * 7]))) { g.fillStyle = 'rgba(232,37,26,.35)'; g.fill(); }
+        const b0 = pr(o.X, 0, o.Z), b1 = pr(o.X, 7, o.Z), sc = F / b1[2];
+        g.strokeStyle = '#c9d0d8'; g.lineWidth = Math.max(1, sc * .18); g.beginPath(); g.moveTo(b0[0], b0[1]); g.lineTo(b1[0], b1[1]); g.stroke();
+        const bw = Math.max(on ? 18 : 12, Math.min(110, sc * 3.6)), bh = bw * .8;
+        g.fillStyle = '#e8251a'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, bw * .07);
+        g.beginPath(); g.roundRect ? g.roundRect(b1[0] - bw / 2, b1[1] - bh, bw, bh, bw * .18) : g.rect(b1[0] - bw / 2, b1[1] - bh, bw, bh); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(b1[0], b1[1] - bh / 2, bw * .2, 0, 6.283); g.fill();
+        g.fillStyle = '#e8251a'; g.beginPath(); g.arc(b1[0], b1[1] - bh / 2, bw * .09, 0, 6.283); g.fill();
+        if (o.c.ms) {
+          const sp = pr(o.X, 7, o.Z), rr = Math.max(on ? 14 : 10, Math.min(60, F * 2.2 / sp[2])), sy = sp[1] - bh - rr - 4;
+          g.fillStyle = '#fff'; g.strokeStyle = '#e8251a'; g.lineWidth = rr * .24;
+          g.beginPath(); g.arc(sp[0], sy, rr, 0, 6.283); g.fill(); g.stroke();
+          g.fillStyle = '#0e1114'; g.font = `700 ${Math.round(rr * (o.c.ms >= 100 ? .78 : .9))}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(String(Number(o.c.ms)), sp[0], sy + rr * .05); g.textBaseline = 'alphabetic';
+        }
+      }
+    }
+    // the car, drawn from behind and above, fitted to the camera's perspective
+    const R0 = pr(0, 0, -2.37), R1 = pr(.98, 0, -2.37), F1 = pr(0, 1.45, 2.25);
+    const ux = (R1[0] - R0[0]) / 100, uy = (R0[1] - F1[1]) / 262;
+    g.setTransform(dpr * ux, 0, 0, dpr * uy, dpr * R0[0], dpr * R0[1]);
+    drawCar();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  const drawCar = () => {
+    const lg = (y0, y1, a, b) => { const q = g.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+    g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.ellipse(0, -128, 110, 146, 0, 0, 6.283); g.fill();
+    g.fillStyle = '#0a0c0f';
+    for (const [x, y, w, h] of [[-104, -44, 24, 44], [80, -44, 24, 44], [-96, -238, 20, 34], [76, -238, 20, 34]]) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 7) : g.rect(x, y, w, h); g.fill(); }
+    // body seen from above
+    g.beginPath(); g.moveTo(-98, -60); g.bezierCurveTo(-101, -80, -99, -96, -96, -104); g.lineTo(-90, -222);
+    g.bezierCurveTo(-86, -252, -40, -268, 0, -268); g.bezierCurveTo(40, -268, 86, -252, 90, -222);
+    g.lineTo(96, -104); g.bezierCurveTo(99, -96, 101, -80, 98, -60); g.closePath();
+    g.fillStyle = lg(-268, -60, '#f3f5f7', '#d5dbe1'); g.fill();
+    // rear face, bumper and light bar
+    g.beginPath(); g.moveTo(-98, -60); g.bezierCurveTo(-101, -30, -97, -12, -82, -6); g.lineTo(82, -6);
+    g.bezierCurveTo(97, -12, 101, -30, 98, -60); g.quadraticCurveTo(0, -76, -98, -60); g.closePath();
+    g.fillStyle = lg(-72, -6, '#c9d0d7', '#8e98a3'); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-84, -22); g.quadraticCurveTo(0, -27, 84, -22); g.stroke();
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,59,48,.35)'; g.lineWidth = 15; g.beginPath(); g.moveTo(-88, -53); g.quadraticCurveTo(0, -64, 88, -53); g.stroke();
+    g.strokeStyle = '#ff3b30'; g.lineWidth = 6; g.beginPath(); g.moveTo(-88, -53); g.quadraticCurveTo(0, -64, 88, -53); g.stroke();
+    g.lineCap = 'butt';
+    // rear window and glass roof
+    g.beginPath(); g.moveTo(-80, -92); g.quadraticCurveTo(0, -106, 80, -92); g.lineTo(72, -206);
+    g.quadraticCurveTo(0, -218, -72, -206); g.closePath();
+    g.fillStyle = lg(-92, -216, '#2f3d4f', '#111922'); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.07)'; g.beginPath(); g.moveTo(-60, -110); g.lineTo(-30, -112); g.lineTo(-48, -200); g.lineTo(-64, -198); g.closePath(); g.fill();
+    // mirrors and hood line
+    g.fillStyle = '#dfe4e9';
+    for (const x of [-96, 96]) { g.beginPath(); g.ellipse(x, -200, 11, 6, 0, 0, 6.283); g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-50, -222); g.quadraticCurveTo(0, -232, 50, -222); g.stroke();
+  };
+
+  // --- realistic 3D with WebGL (three.js); the canvas view above stays as a fallback
+  const GL = (() => {
+    const T = window.THREE; if (!T) return null;
+    let R;
+    try { R = new T.WebGLRenderer({canvas: $('#gl'), antialias: true, powerPreference: 'high-performance'}); } catch (e) { return null; }
+    R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+    R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+    const aniso = R.capabilities.getMaxAnisotropy();
+    const scene = new T.Scene();
+    const canvasTex = (w, h, paint, srgb = true) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h);
+      const t = new T.CanvasTexture(c); t.anisotropy = aniso; if (srgb) t.encoding = T.sRGBEncoding; return t;
+    };
+    scene.background = canvasTex(2, 256, (x, w, h) => {
+      const g2 = x.createLinearGradient(0, 0, 0, h);
+      g2.addColorStop(0, '#060a12'); g2.addColorStop(.55, '#142033'); g2.addColorStop(1, '#2c3a4d');
+      x.fillStyle = g2; x.fillRect(0, 0, w, h);
+    });
+    scene.fog = new T.Fog(0x253244, 220, 1500);
+    const cam = new T.PerspectiveCamera(55, 1, .5, 5000);
+    scene.add(new T.HemisphereLight(0xbfd2ea, 0x1a2027, .7));
+    const sun = new T.DirectionalLight(0xfff1de, 1.15);
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, {left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 220});
+    sun.shadow.bias = -.0005; scene.add(sun); scene.add(sun.target);
+    const noise = (x, w, h, base, amp, n) => {
+      x.fillStyle = base; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < n; i++) { const v = (Math.random() - .5) * amp; x.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    };
+    // ground: dark terrain that follows the car
+    const gTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, '#14191e', .05, 5000));
+    gTex.wrapS = gTex.wrapT = T.RepeatWrapping; gTex.repeat.set(320, 320);
+    const ground = new T.Mesh(new T.PlaneGeometry(8000, 8000), new T.MeshStandardMaterial({color: 0xffffff, map: gTex, roughness: 1}));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    // road surfaces with their markings, drawn into textures (across = u, along = v, 12 m per repeat)
+    const roadTex = kind => {
+      const t = canvasTex(128, 256, (x, w, h) => {
+        noise(x, w, h, '#3b4149', .1, 2500);
+        x.fillStyle = 'rgba(235,238,242,.85)';
+        if (kind !== 'plain') { x.fillRect(5, 0, 4, h); x.fillRect(w - 9, 0, 4, h); }
+        if (kind === 'center') x.fillRect(w / 2 - 2, 0, 4, h * .3);
+        if (kind === 'lanes') { x.fillRect(w / 3 - 2, 0, 4, h * .3); x.fillRect(2 * w / 3 - 2, 0, 4, h * .3); }
+      });
+      t.wrapS = T.ClampToEdgeWrapping; t.wrapT = T.RepeatWrapping; return t;
+    };
+    const KIND = t => /^(motorway|trunk)$/.test(t) ? 'lanes' : /^(primary|secondary|tertiary)$/.test(t) ? 'center' : /link$/.test(t) ? 'edges' : 'plain';
+    const LIFT = {lanes: .12, center: .09, edges: .07, plain: .04};
+    const mats = {};
+    for (const k of ['lanes', 'center', 'edges', 'plain']) mats[k] = new T.MeshStandardMaterial({map: roadTex(k), roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
+    let roadMeshes = [], seenRoads = -1;
+    const buildRoads = () => {
+      roadMeshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); roadMeshes = [];
+      const acc = {};
+      for (const r of roads) {
+        const k = KIND(r.t || (r.m ? 'primary' : 'residential')), a = acc[k] || (acc[k] = {pos: [], uv: [], idx: []});
+        const pts = r.p.filter((q, i) => !i || Math.hypot(q[0] - r.p[i - 1][0], q[1] - r.p[i - 1][1]) > .3);
+        const n = pts.length; if (n < 2) continue;
+        let base = a.pos.length / 3, dist = 0;
+        for (let i = 0; i < n; i++) {
+          const A = pts[Math.max(0, i - 1)], B = pts[Math.min(n - 1, i + 1)];
+          let tx = B[0] - A[0], ty = B[1] - A[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+          let kk = 1;
+          if (i > 0 && i < n - 1) { const sx = pts[i + 1][0] - pts[i][0], sy = pts[i + 1][1] - pts[i][1], sl = Math.hypot(sx, sy) || 1; kk = 1 / Math.max(.6, tx * sx / sl + ty * sy / sl); }
+          if (i) dist += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          const nx = -ty * r.w / 2 * kk, ny = tx * r.w / 2 * kk, y = LIFT[k];
+          a.pos.push(pts[i][0] + nx, y, -(pts[i][1] + ny), pts[i][0] - nx, y, -(pts[i][1] - ny));
+          a.uv.push(0, dist / 12, 1, dist / 12);
+          if (i) { const v = base + i * 2; a.idx.push(v - 2, v - 1, v, v - 1, v + 1, v); }
+        }
+      }
+      for (const k in acc) {
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.Float32BufferAttribute(acc[k].pos, 3));
+        geo.setAttribute('uv', new T.Float32BufferAttribute(acc[k].uv, 2));
+        geo.setIndex(acc[k].idx); geo.computeVertexNormals();
+        const m = new T.Mesh(geo, mats[k]); m.receiveShadow = true; m.renderOrder = 1;
+        scene.add(m); roadMeshes.push(m);
+      }
+    };
+    // buildings: footprints raised to their height, flat-shaded
+    const bMat = new T.MeshStandardMaterial({color: 0x3f4957, roughness: .75, metalness: .1, transparent: true, opacity: .88});
+    let bMesh = null, seenB = -1;
+    const buildBuildings = () => {
+      if (bMesh) { scene.remove(bMesh); bMesh.geometry.dispose(); bMesh = null; }
+      const pos = [];
+      for (const b of buildings) {
+        let ring = b.p.slice(); if (ring.length > 2 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) < .01) ring.pop();
+        if (ring.length < 3) continue;
+        let v2 = ring.map(q => new T.Vector2(q[0], q[1]));
+        if (T.ShapeUtils.isClockWise(v2)) { v2.reverse(); ring = ring.slice().reverse(); }
+        const h = b.h;
+        let tris; try { tris = T.ShapeUtils.triangulateShape(v2, []); } catch (e) { continue; }
+        for (const t of tris) for (const i of t) pos.push(ring[i][0], h, -ring[i][1]);
+        for (let i = 0; i < ring.length; i++) {
+          const A = ring[i], B = ring[(i + 1) % ring.length];
+          pos.push(A[0], 0, -A[1], B[0], 0, -B[1], B[0], h, -B[1], A[0], 0, -A[1], B[0], h, -B[1], A[0], h, -A[1]);
+        }
+      }
+      if (!pos.length) return;
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      bMesh = new T.Mesh(geo, bMat); bMat.side = T.DoubleSide; scene.add(bMesh);
+    };
+    // reflections for paint and glass: a soft studio sky baked into an environment map
+    const envTex = (() => {
+      const es = new T.Scene(), sg = new T.SphereGeometry(50, 32, 16), col = [], a = sg.attributes.position;
+      for (let i = 0; i < a.count; i++) { const y = a.getY(i) / 50, c = new T.Color(y > 0 ? 0x8ea2bb : 0x161a1f).lerp(new T.Color(y > 0 ? 0x2c3c52 : 0x0c0e11), Math.abs(y)); col.push(c.r, c.g, c.b); }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      es.add(new T.Mesh(sg, new T.MeshBasicMaterial({side: T.BackSide, vertexColors: true})));
+      for (const [x, z] of [[0, 0], [-14, 10]]) { const l = new T.Mesh(new T.PlaneGeometry(40, 5), new T.MeshBasicMaterial({color: 0xffffff})); l.position.set(x, 30, z); l.rotation.x = Math.PI / 2; es.add(l); }
+      return new T.PMREMGenerator(R).fromScene(es, .03).texture;
+    })();
+    // the car: a crossover body lofted through cross-sections (Model Y proportions:
+    // 4.8 m long, 1.92 m wide, 1.62 m high, fastback roof, glass roof, full-width light bars)
+    const car3 = new T.Group(); scene.add(car3);
+    const curve = pts => z => {
+      if (z <= pts[0][0]) return pts[0][1];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [z0, y0] = pts[i], [z1, y1] = pts[i + 1];
+        if (z <= z1) { const t = (z - z0) / (z1 - z0), s2 = t * t * (3 - 2 * t); return y0 + (y1 - y0) * s2; }
+      }
+      return pts[pts.length - 1][1];
+    };
+    const roof = curve([[-2.40, .96], [-2.31, 1.05], [-2.16, 1.11], [-1.55, 1.38], [-.85, 1.56], [-.25, 1.62], [.45, 1.61], [.95, 1.43], [1.4, 1.07], [1.85, .97], [2.2, .9], [2.36, .8], [2.43, .6]]);
+    const belt = curve([[-2.40, .96], [-2.16, 1.11], [-1.6, 1.1], [-.6, 1.07], [.8, 1.04], [1.4, 1.03], [1.85, .97], [2.2, .9], [2.36, .8], [2.43, .6]]);
+    const half = curve([[-2.40, .68], [-2.34, .83], [-2.2, .92], [-2.0, .95], [-1.4, .965], [0, .962], [1.4, .955], [1.95, .93], [2.28, .86], [2.43, .7]]);
+    const bottom = z => {
+      let y = .27;
+      for (const zw of [-1.45, 1.47]) { const d = z - zw; if (Math.abs(d) < .47) y = Math.max(y, .37 + Math.sqrt(.47 * .47 - d * d)); }
+      return Math.min(y, belt(z) - .14);
+    };
+    const PAINT = new T.Color(0xeef1f4), GLASS = new T.Color(0x0d141c), TRIM = new T.Color(0x23272c);
+    const section = z => {
+      const yb = bottom(z), yt = roof(z), yl = Math.min(belt(z), yt), w = half(z);
+      const gl = Math.max(0, Math.min(1, (yt - yl) / .12)), rt = .92 + (.74 - .92) * gl;
+      const P = [[0, yb, 0], [w * .82, yb, 0], [w * .97, yb + .06, 0], [w, yb + .16, 0], [w, yl - .12, 0], [w * .985, yl - .03, 0], [w * .965, yl, 0],
+        [w * .958, yl + .006, 1], [w * (.965 + (rt - .965) * .55), yl + (yt - yl) * .6, 1], [w * rt, yt - .05, 1], [w * rt * .86, yt - .006, 1], [0, yt, 1]];
+      for (let i = 1; i < P.length; i++) P[i][1] = Math.max(P[i][1], P[i - 1][1] + .004);
+      const right = P.map(([x, y, gq]) => [x, y, gq && gl > .5 ? GLASS : (y < .42 ? TRIM : PAINT)]);
+      const left = right.slice(1, -1).reverse().map(([x, y, c]) => [-x, y, c]);
+      return right.concat(left);
+    };
+    const NZ = 70, rings = [];
+    for (let i = 0; i <= NZ; i++) { const t = i / NZ, z = -2.40 + (2.43 + 2.40) * (.5 - .5 * Math.cos(Math.PI * t)); rings.push({z, p: section(z)}); }
+    const bp = [], bc = [], bi = [], RN = rings[0].p.length;
+    rings.forEach(r => r.p.forEach(([x, y, c]) => { bp.push(x, y, r.z); bc.push(c.r, c.g, c.b); }));
+    for (let i = 0; i < NZ; i++) for (let j = 0; j < RN; j++) {
+      const a = i * RN + j, b2 = i * RN + (j + 1) % RN, c = (i + 1) * RN + j, d = (i + 1) * RN + (j + 1) % RN;
+      bi.push(a, b2, c, b2, d, c);
+    }
+    // flat end caps (own normals, so the tail and the nose shade evenly)
+    const capPos = [], capCol = [];
+    for (const ri of [0, NZ]) {
+      const r = rings[ri], cy = r.p.reduce((s3, q) => s3 + q[1], 0) / RN;
+      for (let j = 0; j < RN; j++) {
+        const A = r.p[j], B = r.p[(j + 1) % RN];
+        for (const [x, y] of [[0, cy], [A[0], A[1]], [B[0], B[1]]]) { capPos.push(x, y, r.z); capCol.push(PAINT.r, PAINT.g, PAINT.b); }
+      }
+    }
+    const capGeo = new T.BufferGeometry();
+    capGeo.setAttribute('position', new T.Float32BufferAttribute(capPos, 3));
+    capGeo.setAttribute('color', new T.Float32BufferAttribute(capCol, 3));
+    capGeo.computeVertexNormals();
+    const bodyGeo = new T.BufferGeometry();
+    bodyGeo.setAttribute('position', new T.Float32BufferAttribute(bp, 3));
+    bodyGeo.setAttribute('color', new T.Float32BufferAttribute(bc, 3));
+    bodyGeo.setIndex(bi); bodyGeo.computeVertexNormals();
+    const body = new T.Mesh(bodyGeo, new T.MeshStandardMaterial({vertexColors: true, metalness: .4, roughness: .28, envMap: envTex, envMapIntensity: .9, side: T.DoubleSide}));
+    body.castShadow = true; car3.add(body);
+    const caps = new T.Mesh(capGeo, body.material); car3.add(caps);
+    const diff = new T.Mesh(new T.BoxGeometry(1.24, .13, .03), new T.MeshStandardMaterial({color: 0x1c2025, roughness: .6})); diff.position.set(0, .36, -2.405); car3.add(diff);
+    // wheels with dark aero rims
+    const tireG = new T.CylinderGeometry(.37, .37, .25, 32); tireG.rotateZ(Math.PI / 2);
+    const rimG = new T.CylinderGeometry(.27, .27, .02, 32); rimG.rotateZ(Math.PI / 2);
+    const tireM = new T.MeshStandardMaterial({color: 0x0b0d10, roughness: .92}), rimM = new T.MeshStandardMaterial({color: 0x30353c, metalness: .8, roughness: .3, envMap: envTex});
+    for (const [x, z] of [[-.83, -1.45], [.83, -1.45], [-.83, 1.47], [.83, 1.47]]) {
+      const w = new T.Mesh(tireG, tireM); w.position.set(x, .37, z); w.castShadow = true; car3.add(w);
+      const rm = new T.Mesh(rimG, rimM); rm.position.set(x + Math.sign(x) * .12, .37, z); car3.add(rm);
+    }
+    // full-width light bars, mirrors, soft contact shadow
+    const glow = (c, k) => new T.MeshStandardMaterial({color: c, emissive: c, emissiveIntensity: k});
+    const tail = new T.Mesh(new T.BoxGeometry(1.42, .035, .02), glow(0xff0a00, .9)); tail.position.set(0, .93, -2.405); car3.add(tail);
+    for (const x of [-.7, .7]) { const c2 = new T.Mesh(new T.BoxGeometry(.03, .13, .02), glow(0xff0a00, .9)); c2.position.set(x, .875, -2.395); car3.add(c2); }
+    const front = new T.Mesh(new T.BoxGeometry(1.3, .025, .03), glow(0xf4f8ff, 1.6)); front.position.set(0, .79, 2.37); front.rotation.x = -.5; car3.add(front);
+    for (const x of [-1.02, 1.02]) { const mr = new T.Mesh(new T.SphereGeometry(1, 16, 10), body.material); mr.scale.set(.06, .07, .15); mr.position.set(x, 1.1, 1.12); car3.add(mr); }
+    const shadowTex = canvasTex(64, 128, (x, w, h) => { const rg = x.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, h / 2); rg.addColorStop(0, 'rgba(0,0,0,.75)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = rg; x.fillRect(0, 0, w, h); }, false);
+    const blob = new T.Mesh(new T.PlaneGeometry(2.6, 5.6), new T.MeshBasicMaterial({map: shadowTex, transparent: true, depthWrite: false}));
+    blob.rotation.x = -Math.PI / 2; blob.position.y = .16; blob.renderOrder = 3; car3.add(blob);
+    // radars on poles with their speed sign, danger zones on the ground
+    const signTex = {};
+    const sign = ms => signTex[ms] || (signTex[ms] = canvasTex(128, 128, (x, w) => {
+      x.beginPath(); x.arc(w / 2, w / 2, 58, 0, 6.283); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 14; x.strokeStyle = '#e8251a'; x.stroke();
+      x.fillStyle = '#0e1114'; x.font = `700 ${ms >= 100 ? 46 : 56}px Inter, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(ms), w / 2, w / 2 + 3);
+    }));
+    const pinTex = canvasTex(128, 128, (x, w) => {
+      x.fillStyle = '#e8251a'; x.beginPath(); x.roundRect ? x.roundRect(14, 24, 100, 80, 16) : x.rect(14, 24, 100, 80); x.fill();
+      x.lineWidth = 8; x.strokeStyle = '#fff'; x.stroke();
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(64, 64, 22, 0, 6.283); x.fill(); x.fillStyle = '#e8251a'; x.beginPath(); x.arc(64, 64, 10, 0, 6.283); x.fill();
+    });
+    const camG = new T.Group(); scene.add(camG);
+    const poleG = new T.CylinderGeometry(.08, .08, 6, 10), poleM = new T.MeshStandardMaterial({color: 0x9aa3ad, metalness: .6, roughness: .4});
+    const boxG = new T.BoxGeometry(.55, .5, .8), boxM = new T.MeshStandardMaterial({color: 0x6b737c, metalness: .4, roughness: .5});
+    let camItems = [], seenCams = null;
+    const buildCams = () => {
+      camG.clear(); camItems = [];
+      for (const c of cams) {
+        const w = toM(c.lat, c.lng), x = w[0], z = -w[1];
+        const pole = new T.Mesh(poleG, poleM); pole.position.set(x, 3, z); pole.castShadow = true;
+        const box = new T.Mesh(boxG, boxM); box.position.set(x, 5.6, z);
+        const pin = new T.Sprite(new T.SpriteMaterial({map: pinTex, depthTest: false, fog: false})); pin.renderOrder = 5;
+        const sg = c.ms ? new T.Sprite(new T.SpriteMaterial({map: sign(Number(c.ms)), depthTest: false, fog: false})) : null;
+        if (sg) sg.renderOrder = 5;
+        camG.add(pole, box, pin); if (sg) camG.add(sg);
+        camItems.push({id: c.id, x, z, pin, sg});
+      }
+    };
+    const ring = new T.Mesh(new T.RingGeometry(5, 7, 48), new T.MeshBasicMaterial({color: 0xe8251a, transparent: true, opacity: .6, depthWrite: false}));
+    ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
+    // danger zone: the controlled road turns red while you drive on it inside the zone
+    const redM = new T.MeshBasicMaterial({color: 0xff2a1f, transparent: true, opacity: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4});
+    let redMesh = null, redSig = '';
+    const buildRed = z => {
+      if (redMesh) { scene.remove(redMesh); redMesh.geometry.dispose(); redMesh = null; }
+      if (!z) return;
+      const pos = [], idx = [];
+      for (const run of zoneRuns(z)) {
+        const pts = run.p, n = pts.length, base = pos.length / 3;
+        for (let i = 0; i < n; i++) {
+          const A = pts[Math.max(0, i - 1)], B = pts[Math.min(n - 1, i + 1)];
+          let tx = B[0] - A[0], ty = B[1] - A[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+          const nx = -ty * (run.w / 2 + .2), ny = tx * (run.w / 2 + .2);
+          pos.push(pts[i][0] + nx, .18, -(pts[i][1] + ny), pts[i][0] - nx, .18, -(pts[i][1] - ny));
+          if (i) { const v = base + i * 2; idx.push(v - 2, v - 1, v, v - 1, v + 1, v); }
+        }
+      }
+      if (!pos.length) return;
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+      redMesh = new T.Mesh(geo, redM); redMesh.renderOrder = 2; scene.add(redMesh);
+    };
+    let W0 = 0, H0 = 0;
+    const frame = now => {
+      const el = R.domElement, W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+      if (W !== W0 || H !== H0) { R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); W0 = W; H0 = H; }
+      if (O && roadsV !== seenRoads) { seenRoads = roadsV; buildRoads(); }
+      if (O && buildV !== seenB) { seenB = buildV; buildBuildings(); }
+      if (O && cams !== seenCams) { seenCams = cams; buildCams(); }
+      const P = poseAt(now);
+      $('#nogps').hidden = !!P;
+      car3.visible = !!P;
+      const m = eff(), on = $('#zon').checked;
+      camG.visible = on && m === 'exact';
+      const az = on && m === 'zone' ? activeZone : null, sig = az ? az.id + ':' + roadsV : '';
+      if (sig !== redSig) { redSig = sig; buildRed(az); }
+      if (redMesh) redM.opacity = .5 + .15 * Math.sin(now / 220);
+      if (P) {
+        const hr = rad(P.h), fx = Math.sin(hr), fz = -Math.cos(hr), x = P.x, z = -P.y, v = last ? last.v : 0;
+        car3.position.set(x, 0, z); car3.rotation.y = Math.PI - hr;
+        const back = 13 + Math.min(10, v * .06), up = 5.2 + Math.min(5, v * .04);
+        const tgt = new T.Vector3(x - fx * back, up, z - fz * back);
+        cam.position.copy(tgt); cam.lookAt(x + fx * 26, 1, z + fz * 26);
+        sun.position.set(x - 40, 90, z + 35); sun.target.position.set(x, 0, z);
+        ground.position.set(Math.round(x / 25) * 25, 0, Math.round(z / 25) * 25);
+        for (const it of camItems) {
+          const d = Math.hypot(it.x - x, it.z - z), s2 = Math.max(1.6, d * .035);
+          it.pin.position.set(it.x, 7.2 + s2 * .8, it.z); it.pin.scale.set(s2 * 1.1, s2 * 1.1, 1);
+          if (it.sg) { it.sg.position.set(it.x, 7.2 + s2 * 2.1, it.z); it.sg.scale.set(s2, s2, 1); }
+        }
+        const act = camG.visible && camItems.find(it => it.id === alertId);
+        ring.visible = !!act;
+        if (act) { ring.position.set(act.x, .25, act.z); const k = 1 + .25 * Math.sin(now / 180); ring.scale.set(k, k, k); }
+      } else {
+        cam.position.set(0, 40, 60); cam.lookAt(0, 0, 0);
+      }
+      R.render(scene, cam);
+    };
+    return {frame, el: R.domElement};
+  })();
+  let lastFrame = 0;
+  const loop = now => {
+    if (now - lastFrame > 22 || RM) {
+      lastFrame = now;
+      if (GL && !GL.el.hidden) { try { GL.frame(now); } catch (e) {} }
+      else if (!cv.hidden) { try { render3d(now); } catch (e) {} }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+
+  // --- drawing: the trace, the car and the zones, no map
+  const svg = $('#map');
+  const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+  const draw = () => {
+    const show3d = view === '3d' && !viewing;
+    if (GL) { GL.el.hidden = !show3d; cv.hidden = true; } else cv.hidden = !show3d;
+    if (!show3d || !GL) $('#nogps').hidden = true;
+    svg.style.visibility = show3d ? 'hidden' : '';
+    $('#cmp').hidden = show3d || !!viewing;
+    if (show3d) return;
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+    const t = viewing ? trips.find(x => x.id === viewing) : rec;
+    const pts = t ? t.pts.map(p => [p[0], p[1]]) : [];
+    const cur = !viewing && last ? [last.lat, last.lng] : null;
+    if (!pts.length && !cur) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#929ba5" font-size="16">La route empruntée s’affichera ici</text>`;
+      return;
+    }
+    const lat0 = cur ? cur[0] : pts[0][0], k = Math.cos(rad(lat0)) * 111320;
+    const xy = p => [p[1] * k, -p[0] * 111320];
+    let cx, cy, sc;
+    if (cur) {
+      const span = Math.min(9000, Math.max(1600, last.v / 3.6 * 100));
+      [cx, cy] = xy(cur); sc = Math.min(W, H) / span;
+    } else {
+      const P = pts.map(xy);
+      const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0]));
+      const y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1]));
+      cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
+      sc = Math.min((W - 80) / Math.max(x1 - x0, 400), (H - 80) / Math.max(y1 - y0, 400));
+    }
+    const rot = cur && !northUp && last.h !== null && last.h !== undefined ? -rad(last.h) : 0, cr = Math.cos(rot), sr = Math.sin(rot);
+    const f = p => { const q = xy(p), dx = (q[0] - cx) * sc, dy = (q[1] - cy) * sc; return [W / 2 + dx * cr - dy * sr, H / 2 + dx * sr + dy * cr]; };
+    $('#needle').setAttribute('transform', `rotate(${(rot * 180 / Math.PI).toFixed(1)})`);
+    $('#cmpT').textContent = northUp ? 'Nord' : 'Route';
+    let out = '';
+    if (!viewing && $('#zon').checked) {
+      for (const c of cams) {
+        const [x, y] = f([c.lat, c.lng]); if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
+        const on = c.id === alertId;
+        out += `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})">${on ? '<circle r="26" fill="#e8251a" fill-opacity=".25"/>' : ''}<rect x="-13" y="-11" width="26" height="22" rx="5" fill="#e8251a" stroke="#fff" stroke-width="2"/><circle r="5.5" fill="#fff"/><circle r="2.5" fill="#e8251a"/>`
+          + (c.ms ? `<g transform="translate(24,-20)"><circle r="14" fill="#fff" stroke="#e8251a" stroke-width="3.5"/><text y="4.5" text-anchor="middle" font-size="${c.ms >= 100 ? 10.5 : 12}" font-weight="700" fill="#0e1114">${Number(c.ms)}</text></g>` : '') + '</g>';
+      }
+    }
+    if (pts.length > 1) {
+      const line = pts.map(p => f(p).map(n => n.toFixed(1)).join(',')).join(' ');
+      out += `<polyline points="${line}" fill="none" stroke="#3f86ff" stroke-opacity=".22" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>`;
+      out += `<polyline points="${line}" fill="none" stroke="${viewing ? '#8db6ff' : '#3f86ff'}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const raw = t.pts; let run = [];
+      const flush = () => { if (run.length > 1) out += `<polyline points="${run.join(' ')}" fill="none" stroke="#e8251a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`; run = []; };
+      raw.forEach((q, i) => { if (q[4]) { if (!run.length && i) run.push(f(raw[i - 1]).map(n => n.toFixed(1)).join(',')); run.push(f(q).map(n => n.toFixed(1)).join(',')); } else { if (run.length) run.push(f(q).map(n => n.toFixed(1)).join(',')); flush(); } });
+      flush();
+    }
+    if (pts.length) {
+      const [sx, sy] = f(pts[0]);
+      out += `<circle cx="${sx}" cy="${sy}" r="7" fill="#f2f4f6" stroke="#0e1114" stroke-width="2"/><text x="${sx + 12}" y="${sy + 5}" fill="#929ba5" font-size="13">départ</text>`;
+      if (viewing) { const [ex, ey] = f(pts[pts.length - 1]); out += `<circle cx="${ex}" cy="${ey}" r="7" fill="#8db6ff" stroke="#0e1114" stroke-width="2"/><text x="${ex + 12}" y="${ey + 5}" fill="#929ba5" font-size="13">arrivée</text>`; }
+    }
+    if (cur) {
+      const [mx, my] = f(cur);
+      out += last.h === null || last.h === undefined
+        ? `<circle cx="${mx}" cy="${my}" r="9" fill="#3f86ff" stroke="#fff" stroke-width="3"/>`
+        : `<g transform="translate(${mx},${my}) rotate(${(last.h + rot * 180 / Math.PI).toFixed(1)})"><circle r="16" fill="#3f86ff" fill-opacity=".25"/><path d="M0,-13 L10,11 L0,5 L-10,11 Z" fill="#fff" stroke="#3f86ff" stroke-width="2" stroke-linejoin="round"/></g>`;
+    }
+    const want = W * .18 / sc, m = nice.find(n => n >= want) || nice[nice.length - 1], px = m * sc;
+    out += `<g transform="translate(20,${H - 92})"><path d="M0,-6 V0 H${px.toFixed(1)} V-6" fill="none" stroke="#929ba5" stroke-width="2"/><text x="${(px + 8).toFixed(1)}" y="0" fill="#929ba5" font-size="13">${m >= 1000 ? m / 1000 + ' km' : m + ' m'}</text></g>`;
+    svg.innerHTML = out;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(svg);
+
+  // --- side panel
+  const stats = t => {
+    if (!t) { $('#sDist').textContent = '0,0 km'; $('#sDur').textContent = '0 min'; $('#sAvg').textContent = '–'; $('#sMax').textContent = '–'; return; }
+    const d = (t.end || (last ? last.t : t.start)) - t.start;
+    $('#sDist').textContent = km(t.dist);
+    $('#sDur').textContent = dur(d);
+    $('#sAvg').textContent = d > 30000 ? kmh(t.dist / (d / 1000) * 3.6) : '–';
+    $('#sMax').textContent = t.max ? kmh(t.max) : '–';
+  };
+  const ui = () => {
+    $('#rec').textContent = rec ? 'Arrêter' : 'Démarrer';
+    $('#rec').classList.toggle('on', !!rec);
+    $('#sim').textContent = simTimer ? 'Arrêter la simulation' : 'Simuler un trajet';
+    $('#sim').classList.toggle('on', !!simTimer);
+    const p = $('#pill');
+    if (rec) { p.className = 'pill rec'; p.textContent = '● Enregistrement'; }
+    else if (simTimer) { p.className = 'pill'; p.textContent = 'Simulation'; }
+    else { p.className = 'pill ' + (gpsOk ? 'ok' : 'bad'); p.textContent = gpsOk ? 'GPS actif' : 'GPS indisponible'; }
+    if (viewing) {
+      const t = trips.find(x => x.id === viewing);
+      $('#what').textContent = t ? 'Trajet du ' + when(t.start) : '';
+      stats(t);
+    } else {
+      $('#what').textContent = rec ? (rec.sim ? 'Trajet simulé en cours' : 'Trajet en cours') : 'Pas de trajet en cours';
+      stats(rec);
+    }
+  };
+  const list = () => {
+    const el = $('#trips');
+    if (!trips.length) { el.innerHTML = '<p class="empty">Aucun trajet pour l’instant. Lance une simulation pour voir le rendu.</p>'; return; }
+    el.innerHTML = trips.map(t =>
+      `<div class="trip ${t.id === viewing ? 'sel' : ''}" data-id="${Number(t.id)}">
+        <button class="open"><b>${when(t.start)}${t.sim ? ' · simulé' : ''}</b><span>${km(t.dist)} · ${dur(t.end - t.start)} · max ${kmh(t.max || 0)}</span></button>
+        <button class="del" aria-label="Supprimer ce trajet">×</button>
+      </div>`).join('');
+  };
+  $('#trips').addEventListener('click', e => {
+    const item = e.target.closest('.trip'); if (!item) return;
+    const id = +item.dataset.id;
+    if (e.target.closest('.del')) { trips = trips.filter(t => t.id !== id); save(); if (viewing === id) viewing = null; }
+    else if (trips.some(t => t.id === id)) { viewing = id; $('#follow').hidden = false; }
+    $('#follow').hidden = !viewing;
+    list(); ui(); draw();
+  });
+
+  // --- recording
+  const start = (t, sim) => {
+    rec = {id: Date.now(), start: t, end: null, dist: 0, max: 0, pts: [], sim: !!sim};
+    viewing = null; still = null; $('#follow').hidden = true;
+    list(); ui(); draw();
+  };
+  const stop = () => {
+    if (!rec) return;
+    rec.end = last ? last.t : Date.now();
+    if (rec.pts.length >= 2 && rec.dist >= 50) {
+      rec.dist = Math.round(rec.dist); rec.max = Math.round(rec.max);
+      rec.pts = rec.pts.map(p => [+p[0].toFixed(5), +p[1].toFixed(5), p[2], Math.round(p[3]), p[4] ? 1 : 0]);
+      trips.unshift(rec); trips = trips.slice(0, 60); save();
+    }
+    rec = null; list(); ui(); draw();
+  };
+
+  // --- each position
+  const onFix = (lat, lng, t, acc, mps) => {
+    fixes++;
+    if (last) gap = gap === null ? t - last.t : gap * .8 + (t - last.t) * .2;
+    lastAcc = acc;
+    let v = (mps !== null && mps !== undefined && mps >= 0) ? mps * 3.6
+      : (last && t > last.t ? hav([last.lat, last.lng], [lat, lng]) / ((t - last.t) / 1000) * 3.6 : 0);
+    if (v > 250) v = last ? last.v : 0;
+    let h = last ? last.h : null;
+    if (last && hav([last.lat, last.lng], [lat, lng]) > 3) h = bearing([last.lat, last.lng], [lat, lng]);
+    $('#spd').textContent = Math.round(v);
+    if (!rec && $('#auto').checked) { fast = v >= 15 ? fast + 1 : 0; if (fast >= 3) { last = {lat, lng, t, v, h}; start(t, false); } }
+    if (rec && acc <= 50) {
+      const lp = rec.pts[rec.pts.length - 1];
+      const d = lp ? hav([lp[0], lp[1]], [lat, lng]) : 0;
+      if (!lp || d >= 12 || t - lp[2] >= 15000) { rec.dist += d; rec.pts.push([lat, lng, t, v, activeZone ? 1 : 0]); }
+      rec.max = Math.max(rec.max, v);
+      if ($('#auto').checked && !rec.sim) {
+        if (v < 3) { still = still || t; if (t - still > 180000) { last = {lat, lng, t, v, h}; stop(); } }
+        else still = null;
+      }
+    }
+    last = {lat, lng, t, v, h};
+    setPose(lat, lng, h); maybeFetchRoads();
+    maybeFetch(); zoneTick(); gpsInfo(); ui(); if (!viewing) draw();
+  };
+  const gpsInfo = () => {
+    if (!last) return;
+    const ago = simTimer ? 0 : Math.max(0, Math.round((Date.now() - last.t) / 1000));
+    $('#gps').innerHTML = `Précision <b>${lastAcc != null ? Math.round(lastAcc) + ' m' : '–'}</b> · `
+      + `${gap ? 'un point toutes les <b>' + (gap / 1000).toFixed(1).replace('.', ',') + ' s</b>' : 'premier point'} · `
+      + `dernier il y a <b>${ago} s</b> · ${fixes} points · ${roads.length} routes${roadsSample ? ' d\'exemple' : ''}`;
+  };
+
+  if ('geolocation' in navigator) {
+    navigator.geolocation.watchPosition(p => {
+      gpsOk = true;
+      if (simTimer) return;
+      onFix(p.coords.latitude, p.coords.longitude, p.timestamp || Date.now(), p.coords.accuracy, p.coords.speed);
+    }, err => {
+      gpsOk = false;
+      const why = {1: 'L’accès à la position a été refusé.', 2: 'Position indisponible.', 3: 'Le GPS ne répond pas.'}[err.code] || 'Erreur GPS.';
+      if (!simTimer) $('#gps').textContent = why + ' Essaie la simulation pour voir le rendu.';
+      ui();
+    }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
+  } else {
+    $('#gps').textContent = 'Ce navigateur ne donne pas accès à la position.';
+  }
+
+  // --- simulation: a 10-minute drive played 10x faster, with example zones along it
+  const simPath = from => {
+    const out = []; let p = from.slice(), h = Math.random() * 360, turn = 0, v = 0;
+    const target = s => s < 50 ? 50 : s < 230 ? 50 + 6 * Math.sin(s / 17) : s < 420 ? 88 + 4 * Math.sin(s / 23) : s < 540 ? 45 : 0;
+    for (let s = 1; s <= 600; s++) {
+      v += Math.max(-8, Math.min(5, target(s) - v)) * .35;
+      if (s % 20 === 0) turn = (Math.random() - .5) * (v > 70 ? 2 : 7);
+      if (s % 97 === 0) turn = (Math.random() < .5 ? -1 : 1) * 18;
+      if (s % 97 === 5) turn = 0;
+      h += turn;
+      p = move(p, Math.max(0, v) / 3.6, h);
+      out.push([p[0], p[1], Math.max(0, v)]);
+    }
+    return out;
+  };
+  const sim = () => {
+    if (simTimer) { clearInterval(simTimer); simTimer = null; sample = false; zones = []; cams = []; country = null; fetchAt = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; stop(); zoneTick(); return; }
+    const from = last ? [last.lat, last.lng] : [45.764, 4.835];
+    const path = simPath(from);
+    sample = true; country = mode === 'exact' ? 'BE' : 'FR'; prevD = {}; stage = {};
+    simCams = [150, 330, 500].map(i => {
+      const q = path[i], c = move([q[0], q[1]], 12, Math.random() * 360);
+      return {id: String(1000 + i), lat: c[0], lng: c[1], ms: q[2] > 70 ? 90 : 50};
+    });
+    applySample();
+    setOrigin(from[0], from[1]);
+    roadsSample = true;
+    const main = path.map(q => toM(q[0], q[1]));
+    roads = [{t: 'primary', k: 'sim-main', w: 10, m: true, p: smooth([toM(from[0], from[1])].concat(main), 1)}];
+    buildings = [];
+    for (let i = 8; i < path.length - 3; i += 3) {
+      const a = path[i], b = path[i + 1], hd = bearing([a[0], a[1]], [b[0], b[1]]);
+      if (a[2] > 70 || Math.random() < .25) continue;
+      for (const side of [90, -90]) {
+        if (Math.random() < .35) continue;
+        const off = 16 + Math.random() * 14, w = 9 + Math.random() * 10, d = 10 + Math.random() * 12;
+        const c = move([a[0], a[1]], off + d / 2, hd + side);
+        const corners = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([u, v]) => {
+          const q = move(move(c, u, hd), v, hd + 90); return toM(q[0], q[1]);
+        });
+        buildings.push({h: 6 + Math.random() * 16, p: corners.concat([corners[0]])});
+      }
+    }
+    buildV++;
+    for (let i = 20; i < path.length - 5; i += 26) {
+      const a = path[i], b = path[i + 1], hd = bearing([a[0], a[1]], [b[0], b[1]]);
+      for (const side of Math.random() < .4 ? [90, -90] : [Math.random() < .5 ? 90 : -90]) {
+        const len = 150 + Math.random() * 350, bend = (Math.random() - .5) * 30;
+        const p1 = move([a[0], a[1]], len * .5, hd + side), p2 = move(p1, len * .5, hd + side + bend);
+        roads.push({t: 'residential', k: 'sim-' + i + '-' + side, w: 6, m: false, p: smooth([toM(a[0], a[1]), toM(p1[0], p1[1]), toM(p2[0], p2[1])])});
+      }
+    }
+    roadsV++;
+    let s = 0, t = Date.now();
+    last = {lat: from[0], lng: from[1], t, v: 0, h: null};
+    viewing = null;
+    simTimer = setInterval(() => {
+      const q = path[s++]; t += 1000;
+      onFix(q[0], q[1], t, 6, q[2] / 3.6);
+      if (s >= path.length) { clearInterval(simTimer); simTimer = null; stop(); sample = false; zones = []; cams = []; country = null; roadsSample = false; roads = []; buildings = []; roadsV++; buildV++; roadsAt = null; zoneTick(); draw(); }
+    }, 100);
+    start(t, true);
+  };
+
+  $('#sim').addEventListener('click', sim);
+  // --- radar database update through the GitHub workflow
+  const guessRepo = () => {
+    const h = location.hostname;
+    if (!h.endsWith('.github.io')) return '';
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    return h.split('.')[0] + '/' + (seg && !seg.includes('.') ? seg : h);
+  };
+  const okRepo = r => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r);
+  $('#repo').value = get(KEY + '.repo', '') || guessRepo();
+  $('#tok').value = get(KEY + '.token', '');
+  const dbMsg = html => { const el = $('#dbMsg'); el.hidden = false; el.innerHTML = html; };
+  $('#dbSet').addEventListener('click', () => { $('#dbCfg').hidden = !$('#dbCfg').hidden; });
+  $('#dbSave').addEventListener('click', () => {
+    const r = $('#repo').value.trim();
+    if (r && !okRepo(r)) { dbMsg('Le dépôt doit s’écrire <b>utilisateur/depot</b>.'); return; }
+    put(KEY + '.repo', r); put(KEY + '.token', $('#tok').value.trim());
+    $('#dbCfg').hidden = true; dbMsg('Réglages enregistrés dans ce navigateur.');
+  });
+  let polling = null;
+  const reloadDb = () => { DB.files = {}; fetchAt = null; maybeFetch(); };
+  $('#dbUp').addEventListener('click', async () => {
+    const repo = $('#repo').value.trim(), tok = $('#tok').value.trim();
+    if (!okRepo(repo)) { $('#dbCfg').hidden = false; dbMsg('Indique d’abord ton dépôt GitHub dans les réglages.'); return; }
+    const page = `https://github.com/${repo}/actions/workflows/radars.yml`;
+    if (!tok) { dbMsg(`Sans jeton, lance la mise à jour sur GitHub : <a href="${esc(page)}" target="_blank" rel="noopener">ouvrir le workflow</a> puis « Run workflow ». Ou ajoute un jeton dans les réglages.`); return; }
+    $('#dbUp').disabled = true; dbMsg('Envoi de la demande à GitHub…');
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/radars.yml/dispatches`, {
+        method: 'POST', headers: {'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'},
+        body: JSON.stringify({ref: 'main'})
+      });
+      if (r.status === 204) {
+        const before = DB.index && DB.index.updated;
+        dbMsg('Mise à jour lancée. Les nouveaux fichiers arrivent en 5 à 15 minutes ; la page les rechargera toute seule.');
+        let n = 0; clearInterval(polling);
+        polling = setInterval(async () => {
+          n++; await loadIndex();
+          const now = DB.index && DB.index.updated;
+          if (now && now !== before) { clearInterval(polling); reloadDb(); dbMsg('Base radars à jour.'); }
+          else if (n >= 40) { clearInterval(polling); dbMsg(`Pas encore de nouveaux fichiers. Regarde où en est la mise à jour : <a href="${esc(page)}" target="_blank" rel="noopener">GitHub</a>.`); }
+        }, 30000);
+      } else if (r.status === 401 || r.status === 403) dbMsg('GitHub a refusé le jeton. Il lui faut l’accès « Actions : lecture et écriture » sur ce dépôt.');
+      else if (r.status === 404) dbMsg('Dépôt ou workflow introuvable. Vérifie le nom du dépôt et que le fichier .github/workflows/radars.yml est bien en ligne.');
+      else dbMsg('GitHub a répondu avec une erreur (' + r.status + '). Réessaie plus tard.');
+    } catch (e) { dbMsg('Impossible de joindre GitHub. Vérifie la connexion.'); }
+    finally { $('#dbUp').disabled = false; }
+  });
+  loadIndex();
+  const setMode = m => {
+    mode = m; put(KEY + '.mode', m);
+    $('#mode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+    prevD = {}; stage = {};
+    if (sample) { country = m === 'exact' ? 'BE' : 'FR'; applySample(); }
+    else { zones = []; cams = []; fetchAt = null; maybeFetch(); }
+    zoneTick(); zoneMsg(); draw();
+  };
+  const setView = v => {
+    view = v; put(KEY + '.view', v);
+    $('#vt').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+    draw();
+  };
+  $('#cmp').addEventListener('click', () => { northUp = !northUp; put(KEY + '.north', northUp ? '1' : '0'); $('#cmp').setAttribute('aria-label', northUp ? 'Nord en haut. Appuyer pour orienter dans le sens de marche' : 'Sens de marche en haut. Appuyer pour mettre le nord en haut'); draw(); });
+  $('#vt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
+  $('#vt').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
+  $('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+  $('#mode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  $('#rec').addEventListener('click', () => {
+    if (simTimer) { clearInterval(simTimer); simTimer = null; }
+    if (rec) stop(); else start(last ? last.t : Date.now(), false);
+  });
+  $('#follow').addEventListener('click', () => { viewing = null; $('#follow').hidden = true; list(); ui(); draw(); });
+
+  setInterval(() => { gpsInfo(); if (rec && !simTimer && !viewing) stats(rec); }, 1000);
+  list(); ui(); zoneMsg(); draw();
+}
+</script>
+</body>
+</html>
