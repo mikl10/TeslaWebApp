@@ -3,17 +3,17 @@
   "AD": {
    "count": 11,
    "sections": 0,
-   "updated": "2026-12-13"
+   "updated": "2026-12-14"
   },
   "BE": {
-   "count": 1494,
+   "count": 1495,
    "sections": 178,
-   "updated": "2026-12-13"
+   "updated": "2026-12-14"
   },
   "ES": {
-   "count": 2112,
+   "count": 2111,
    "sections": 324,
-   "updated": "2026-12-13"
+   "updated": "2026-12-14"
   },
   "FR": {
    "count": 3949,
@@ -22,12 +22,12 @@
   "IT": {
    "count": 5158,
    "sections": 65,
-   "updated": "2026-12-13"
+   "updated": "2026-12-14"
   },
   "LU": {
    "count": 29,
    "sections": 10,
-   "updated": "2026-12-13"
+   "updated": "2026-12-14"
   },
   "PT": {
    "count": 225,
@@ -35,5 +35,5 @@
    "updated": "2026-12-13"
   }
  },
- "updated": "2026-12-13"
+ "updated": "2026-12-14"
 }
