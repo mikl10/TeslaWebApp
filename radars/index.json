@@ -1,9 +1,9 @@
 {
  "countries": {
   "AD": {
-   "count": 11,
-   "sections": 0,
-   "updated": "2026-12-14"
+   "count": 19,
+   "sections": 10,
+   "updated": "2026-12-21"
   },
   "BE": {
    "count": 1495,
@@ -11,29 +11,30 @@
    "updated": "2026-12-14"
   },
   "ES": {
-   "count": 2111,
-   "sections": 324,
-   "updated": "2026-12-14"
+   "count": 2117,
+   "sections": 332,
+   "updated": "2026-12-21"
   },
   "FR": {
-   "count": 3949,
-   "updated": "2026-12-13"
+   "count": 3907,
+   "sections": 40,
+   "updated": "2026-12-21"
   },
   "IT": {
-   "count": 5158,
-   "sections": 65,
-   "updated": "2026-12-14"
+   "count": 5160,
+   "sections": 66,
+   "updated": "2026-12-21"
   },
   "LU": {
    "count": 29,
    "sections": 10,
-   "updated": "2026-12-14"
+   "updated": "2026-12-21"
   },
   "PT": {
-   "count": 225,
+   "count": 223,
    "sections": 38,
-   "updated": "2026-12-13"
+   "updated": "2026-12-21"
   }
  },
- "updated": "2026-12-14"
+ "updated": "2026-12-21"
 }
